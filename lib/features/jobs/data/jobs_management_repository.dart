@@ -24,16 +24,22 @@ class JobManagementRepository {
   /// in `postings` — pass it again on tab change.
   Future<JobManagementSummary> loadJobManagement({
     JobPipelineStatus tab = JobPipelineStatus.active,
-  }) {
-    return _request(
+  }) async => JobManagementSummary.fromJobs(await _loadCompanyJobs(), tab);
+
+  Future<List<JobPosting>> loadComparisonJobs() async {
+    final jobs = await _loadCompanyJobs();
+    return jobs
+        .where((job) => job.status != JobPipelineStatus.drafting)
+        .toList();
+  }
+
+  Future<List<JobPosting>> _loadCompanyJobs() => _request(
       () => _dio.get('/jobs/mine'),
       (data) {
         final jobs = (data as List).cast<Map<String, dynamic>>();
-        final postings = jobs.map(JobPosting.fromApiJson).toList();
-        return JobManagementSummary.fromJobs(postings, tab);
+        return jobs.map(JobPosting.fromApiJson).toList();
       },
     );
-  }
 
   /// Creates the job as a DRAFT and returns its id — every later save (and
   /// publish) needs this id to target the same record instead of creating
