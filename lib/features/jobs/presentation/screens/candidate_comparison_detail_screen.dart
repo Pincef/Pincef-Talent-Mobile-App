@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/brand_color.dart';
 import '../../../assessment/application/assessment_provider.dart';
+import '../../application/candidate_ranking_provider.dart';
 import '../../application/job_management_provider.dart';
+import '../../data/models/candidate_ranking_model.dart';
 
 /// Compares applicants for one selected job by their best graded assessment.
 /// The existing assessment creation, invitation, taking, and grading flows
@@ -16,7 +18,8 @@ class CandidateComparisonDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final job = ref.watch(jobDetailProvider(jobId));
-    final assessments = ref.watch(recruiterAssessmentsProvider);
+    final assessments = ref.watch(jobAssessmentsProvider(jobId));
+    final ranking = ref.watch(candidateRankingProvider(jobId));
     return LayoutBuilder(builder: (context, constraints) {
       final wide = constraints.maxWidth >= 850;
       return SingleChildScrollView(
@@ -42,10 +45,26 @@ class CandidateComparisonDetailScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Candidates ranked by their best graded assessment for this job.',
+                  'Compare CV match evidence and graded assessment results for this job.',
                   style: TextStyle(color: BrandColors.muted, height: 1.45),
                 ),
+                TextButton.icon(
+                  onPressed: () {
+                    ref.invalidate(jobAssessmentsProvider(jobId));
+                    ref.invalidate(candidateRankingProvider(jobId));
+                  },
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Refresh comparison'),
+                ),
                 const SizedBox(height: 22),
+                if (ranking.valueOrNull?.rankingEnabled == true &&
+                    ranking.valueOrNull!.entries.isNotEmpty) ...[
+                  _CvShortlist(
+                    entries: ranking.valueOrNull!.entries.take(3).toList(),
+                    assessments: assessments.valueOrNull ?? const [],
+                  ),
+                  const SizedBox(height: 22),
+                ],
                 if (assessments.isLoading && assessments.valueOrNull == null)
                   const Center(child: CircularProgressIndicator())
                 else if (assessments.hasError)
@@ -55,7 +74,7 @@ class CandidateComparisonDetailScreen extends ConsumerWidget {
                     message: assessments.error.toString(),
                     action: TextButton(
                       onPressed: () =>
-                          ref.invalidate(recruiterAssessmentsProvider),
+                          ref.invalidate(jobAssessmentsProvider(jobId)),
                       child: const Text('Retry'),
                     ),
                   )
@@ -70,6 +89,106 @@ class CandidateComparisonDetailScreen extends ConsumerWidget {
         ),
       );
     });
+  }
+}
+
+class _CvShortlist extends StatelessWidget {
+  const _CvShortlist({required this.entries, required this.assessments});
+
+  final List<CandidateRankingEntry> entries;
+  final List<Map<String, dynamic>> assessments;
+
+  @override
+  Widget build(BuildContext context) {
+    final scores = <String, num>{};
+    for (final assessment in assessments) {
+      for (final row in assessment['candidates'] as List? ?? const []) {
+        if (row is! Map || row['status'] != 'graded') continue;
+        final candidate = row['candidate'];
+        final score = row['overallScore'];
+        if (candidate is! Map || score is! num) continue;
+        final id = (candidate['_id'] ?? candidate['id'])?.toString();
+        if (id != null && (scores[id] == null || score > scores[id]!)) {
+          scores[id] = score;
+        }
+      }
+    }
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 900
+          ? 3
+          : (constraints.maxWidth >= 580 ? 2 : 1);
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('CV shortlist', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 12),
+        Wrap(spacing: 12, runSpacing: 12, children: [
+          for (final entry in entries)
+            SizedBox(
+              width: (constraints.maxWidth - 12 * (columns - 1)) / columns,
+              child: _CvComparisonCard(
+                entry: entry,
+                assessmentScore: scores[entry.candidateId],
+              ),
+            ),
+        ]),
+      ]);
+    });
+  }
+}
+
+class _CvComparisonCard extends StatelessWidget {
+  const _CvComparisonCard({required this.entry, required this.assessmentScore});
+
+  final CandidateRankingEntry entry;
+  final num? assessmentScore;
+
+  @override
+  Widget build(BuildContext context) {
+    final parsedYears = entry.parsedResume?['yearsOfExperience'];
+    final years = entry.experienceYears ??
+        (parsedYears is num ? parsedYears.toInt() : null);
+    final skills = (entry.parsedResume?['skills'] as List? ?? const [])
+        .whereType<String>()
+        .take(5);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(
+              foregroundImage: entry.avatarUrl?.isNotEmpty == true
+                  ? NetworkImage(entry.avatarUrl!)
+                  : null,
+              child: const Icon(Icons.person_outline),
+            ),
+            title: Text(entry.name),
+            subtitle: years == null ? null : Text('$years years of experience'),
+          ),
+          if (entry.applicationStatus != null)
+            Text('Application status · ${entry.applicationStatus}'),
+          const SizedBox(height: 8),
+          Text('AI match · ${entry.score}%'),
+          Text(assessmentScore == null
+              ? 'No graded assessment score'
+              : 'Best assessment · ${assessmentScore!.round()}%'),
+          if (entry.insight.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(entry.insight),
+          ],
+          if (entry.strengths.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('Match highlights', style: Theme.of(context).textTheme.labelLarge),
+            for (final highlight in entry.strengths) Text('• $highlight'),
+          ],
+          if (skills.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, children: [
+              for (final skill in skills) Chip(label: Text(skill)),
+            ]),
+          ],
+        ]),
+      ),
+    );
   }
 }
 
