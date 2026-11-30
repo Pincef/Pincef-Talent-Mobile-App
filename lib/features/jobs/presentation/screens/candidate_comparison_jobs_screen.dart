@@ -22,8 +22,8 @@ class _CandidateComparisonJobsScreenState
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(jobManagementProvider);
-    final allJobs = state.summary?.postings ?? const <JobPosting>[];
+    final state = ref.watch(comparisonJobsProvider);
+    final allJobs = state.valueOrNull ?? const <JobPosting>[];
     final query = _query.trim().toLowerCase();
     final jobs = allJobs
         .where((job) =>
@@ -63,15 +63,15 @@ class _CandidateComparisonJobsScreenState
                     children: [
                       _ComparisonStat(
                         icon: Icons.assignment_outlined,
-                        label: 'Active requisitions',
-                        value: '${state.summary?.activeTabCount ?? 0} roles',
+                        label: 'Requisitions',
+                        value: '${allJobs.length} roles',
                         note: 'Select a role to compare applicants',
                       ),
                       _ComparisonStat(
                         icon: Icons.people_alt_outlined,
                         label: 'Applicants',
                         value: '$applicants candidates',
-                        note: 'Across active requisitions',
+                        note: 'Across open and closed requisitions',
                       ),
                       const _ComparisonStat(
                         icon: Icons.fact_check_outlined,
@@ -83,19 +83,17 @@ class _CandidateComparisonJobsScreenState
                   );
                 }),
                 const SizedBox(height: 24),
-                if (state.isLoading && state.summary == null)
+                if (state.isLoading && !state.hasValue)
                   const Center(
                     child: Padding(
                       padding: EdgeInsets.all(48),
                       child: CircularProgressIndicator(),
                     ),
                   )
-                else if (state.error != null && state.summary == null)
+                else if (state.hasError && !state.hasValue)
                   _LoadError(
-                    message: state.error!,
-                    onRetry: () => ref
-                        .read(jobManagementProvider.notifier)
-                        .load(tab: JobPipelineStatus.active),
+                    message: state.error.toString(),
+                    onRetry: () => ref.invalidate(comparisonJobsProvider),
                   )
                 else if (jobs.isEmpty)
                   _EmptyComparisonJobs(hasQuery: query.isNotEmpty)
@@ -501,7 +499,7 @@ class _EmptyComparisonJobs extends StatelessWidget {
           Text(
               hasQuery
                   ? 'No matching requisitions'
-                  : 'No active jobs to compare',
+                  : 'No jobs to compare',
               style: const TextStyle(
                   fontWeight: FontWeight.w700, color: BrandColors.navy)),
           const SizedBox(height: 4),
