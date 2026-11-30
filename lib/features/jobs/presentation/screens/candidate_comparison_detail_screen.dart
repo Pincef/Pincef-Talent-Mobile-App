@@ -57,14 +57,6 @@ class CandidateComparisonDetailScreen extends ConsumerWidget {
                   label: const Text('Refresh comparison'),
                 ),
                 const SizedBox(height: 22),
-                if (ranking.valueOrNull?.rankingEnabled == true &&
-                    ranking.valueOrNull!.entries.isNotEmpty) ...[
-                  _CvShortlist(
-                    entries: ranking.valueOrNull!.entries.take(3).toList(),
-                    assessments: assessments.valueOrNull ?? const [],
-                  ),
-                  const SizedBox(height: 22),
-                ],
                 if (assessments.isLoading && assessments.valueOrNull == null)
                   const Center(child: CircularProgressIndicator())
                 else if (assessments.hasError)
@@ -82,6 +74,9 @@ class CandidateComparisonDetailScreen extends ConsumerWidget {
                   _AssessmentRanking(
                     jobId: jobId,
                     assessments: assessments.valueOrNull ?? const [],
+                    cvEntries: ranking.valueOrNull?.rankingEnabled == true
+                        ? ranking.valueOrNull!.entries
+                        : const [],
                   ),
               ],
             ),
@@ -93,40 +88,27 @@ class CandidateComparisonDetailScreen extends ConsumerWidget {
 }
 
 class _CvShortlist extends StatelessWidget {
-  const _CvShortlist({required this.entries, required this.assessments});
+  const _CvShortlist({required this.entries});
 
-  final List<CandidateRankingEntry> entries;
-  final List<Map<String, dynamic>> assessments;
+  final List<({CandidateRankingEntry candidate, num score})> entries;
 
   @override
   Widget build(BuildContext context) {
-    final scores = <String, num>{};
-    for (final assessment in assessments) {
-      for (final row in assessment['candidates'] as List? ?? const []) {
-        if (row is! Map || row['status'] != 'graded') continue;
-        final candidate = row['candidate'];
-        final score = row['overallScore'];
-        if (candidate is! Map || score is! num) continue;
-        final id = (candidate['_id'] ?? candidate['id'])?.toString();
-        if (id != null && (scores[id] == null || score > scores[id]!)) {
-          scores[id] = score;
-        }
-      }
-    }
     return LayoutBuilder(builder: (context, constraints) {
       final columns = constraints.maxWidth >= 900
           ? 3
           : (constraints.maxWidth >= 580 ? 2 : 1);
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('CV shortlist', style: Theme.of(context).textTheme.titleLarge),
+        Text('CV evidence for graded candidates',
+            style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 12),
         Wrap(spacing: 12, runSpacing: 12, children: [
           for (final entry in entries)
             SizedBox(
               width: (constraints.maxWidth - 12 * (columns - 1)) / columns,
               child: _CvComparisonCard(
-                entry: entry,
-                assessmentScore: scores[entry.candidateId],
+                entry: entry.candidate,
+                assessmentScore: entry.score,
               ),
             ),
         ]),
@@ -136,14 +118,22 @@ class _CvShortlist extends StatelessWidget {
 }
 
 class _CvComparisonCard extends StatelessWidget {
-  const _CvComparisonCard({required this.entry, required this.assessmentScore});
+  const _CvComparisonCard({
+    required this.entry,
+    required this.assessmentScore,
+  });
 
   final CandidateRankingEntry entry;
-  final num? assessmentScore;
+  final num assessmentScore;
 
   @override
   Widget build(BuildContext context) {
     final parsedYears = entry.parsedResume?['yearsOfExperience'];
+    final initials = entry.name.trim().split(RegExp(r'\s+'))
+        .where((word) => word.isNotEmpty)
+        .take(2)
+        .map((word) => word.characters.first.toUpperCase())
+        .join();
     final years = entry.experienceYears ??
         (parsedYears is num ? parsedYears.toInt() : null);
     final skills = (entry.parsedResume?['skills'] as List? ?? const [])
@@ -159,7 +149,9 @@ class _CvComparisonCard extends StatelessWidget {
               foregroundImage: entry.avatarUrl?.isNotEmpty == true
                   ? NetworkImage(entry.avatarUrl!)
                   : null,
-              child: const Icon(Icons.person_outline),
+              child: initials.isEmpty
+                  ? const Icon(Icons.person_outline)
+                  : Text(initials),
             ),
             title: Text(entry.name),
             subtitle: years == null ? null : Text('$years years of experience'),
@@ -168,9 +160,7 @@ class _CvComparisonCard extends StatelessWidget {
             Text('Application status · ${entry.applicationStatus}'),
           const SizedBox(height: 8),
           Text('AI match · ${entry.score}%'),
-          Text(assessmentScore == null
-              ? 'No graded assessment score'
-              : 'Best assessment · ${assessmentScore!.round()}%'),
+          Text('Best assessment · ${assessmentScore.round()}%'),
           if (entry.insight.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(entry.insight),
@@ -193,9 +183,14 @@ class _CvComparisonCard extends StatelessWidget {
 }
 
 class _AssessmentRanking extends StatelessWidget {
-  const _AssessmentRanking({required this.jobId, required this.assessments});
+  const _AssessmentRanking({
+    required this.jobId,
+    required this.assessments,
+    required this.cvEntries,
+  });
   final String jobId;
   final List<Map<String, dynamic>> assessments;
+  final List<CandidateRankingEntry> cvEntries;
 
   List<Map<String, dynamic>> _bestResultsForJob() {
     final bestByCandidate = <String, Map<String, dynamic>>{};
@@ -261,7 +256,21 @@ class _AssessmentRanking extends StatelessWidget {
       }
     }
     final sortedCategories = categories.toList()..sort();
+    final cvByCandidate = {for (final entry in cvEntries) entry.candidateId: entry};
+    final gradedCv = <({CandidateRankingEntry candidate, num score})>[];
+    for (final result in results) {
+      final person = result['candidate'] as Map;
+      final id = (person['_id'] ?? person['id']).toString();
+      final cv = cvByCandidate[id];
+      if (cv != null) {
+        gradedCv.add((candidate: cv, score: result['overallScore'] as num));
+      }
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (gradedCv.isNotEmpty) ...[
+        _CvShortlist(entries: gradedCv),
+        const SizedBox(height: 22),
+      ],
       Wrap(spacing: 12, runSpacing: 12, children: [
         _Metric(label: 'Ranked candidates', value: '${results.length}'),
         _Metric(label: 'Average best score', value: '$average%'),
