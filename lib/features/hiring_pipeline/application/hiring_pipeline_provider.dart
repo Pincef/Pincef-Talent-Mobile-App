@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Adjust if dio_provider.dart lives elsewhere in your tree.
 import '../../../core/network/dio_provider.dart';
-import '../../auth/application/auth_provider.dart';
+import '../../auth/application/auth_provider.dart' show authProvider;
 import '../data/models/hiring_pipeline_model.dart';
 import '../data/hiring_pipline_repository.dart';
 
