@@ -6,6 +6,10 @@ import '../data/models/job_management_model.dart';
 final jobManagementRepositoryProvider =
     Provider((ref) => JobManagementRepository(ref.watch(dioProvider)));
 
+final comparisonJobsProvider = FutureProvider.autoDispose<List<JobPosting>>(
+  (ref) => ref.watch(jobManagementRepositoryProvider).loadComparisonJobs(),
+);
+
 // ============================================================
 // Shared: Job Detail (both recruiter and candidate views)
 // ============================================================
