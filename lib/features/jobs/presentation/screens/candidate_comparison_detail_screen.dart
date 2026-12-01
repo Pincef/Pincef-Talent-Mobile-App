@@ -212,14 +212,14 @@ class _ComparisonActions extends StatelessWidget {
             onPressed: schedule,
             style: FilledButton.styleFrom(backgroundColor: BrandColors.orange,
               foregroundColor: Colors.white),
-            child: const Text('Schedule final interview'),
+            child: const Text('Schedule interview'),
           )
         else
           OutlinedButton(
             onPressed: schedule,
             style: OutlinedButton.styleFrom(foregroundColor: BrandColors.orange,
               side: const BorderSide(color: BrandColors.orange)),
-            child: const Text('Schedule final interview'),
+            child: const Text('Schedule interview'),
           ),
         const SizedBox(height: 8),
         FilledButton(
