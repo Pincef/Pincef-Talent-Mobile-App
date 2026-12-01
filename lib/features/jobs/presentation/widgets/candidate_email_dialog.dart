@@ -12,14 +12,27 @@ Future<bool?> showCandidateEmailDialog(
 }) {
   return showDialog<bool>(
     context: context,
-    builder: (_) => CandidateEmailDialog(applicant: applicant),
+    builder: (_) => CandidateEmailDialog(
+      applicationId: applicant.id,
+      candidateName: applicant.candidate.fullName,
+      candidateEmail: applicant.candidate.email,
+    ),
   );
 }
 
 class CandidateEmailDialog extends ConsumerStatefulWidget {
-  const CandidateEmailDialog({super.key, required this.applicant});
+  const CandidateEmailDialog({
+    super.key,
+    required this.applicationId,
+    required this.candidateName,
+    required this.candidateEmail,
+    this.startWithOffer = false,
+  });
 
-  final JobApplicantSummary applicant;
+  final String applicationId;
+  final String candidateName;
+  final String candidateEmail;
+  final bool startWithOffer;
 
   @override
   ConsumerState<CandidateEmailDialog> createState() =>
@@ -96,7 +109,7 @@ class _CandidateEmailDialogState extends ConsumerState<CandidateEmailDialog> {
   @override
   void initState() {
     super.initState();
-    _selectedTemplate = _templates.first;
+    _selectedTemplate = widget.startWithOffer ? _templates.last : _templates.first;
     _applyTemplate(_selectedTemplate);
   }
 
@@ -153,7 +166,7 @@ class _CandidateEmailDialogState extends ConsumerState<CandidateEmailDialog> {
 
     try {
       await ref.read(applicationsRepositoryProvider).sendCandidateEmail(
-            widget.applicant.id,
+            widget.applicationId,
             templateName: _selectedTemplate.name,
             subject: _subjectController.text.trim(),
             body: _bodyController.text.trim(),
@@ -169,7 +182,6 @@ class _CandidateEmailDialogState extends ConsumerState<CandidateEmailDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final candidate = widget.applicant.candidate;
     final viewport = MediaQuery.sizeOf(context);
     final compact = viewport.width < 600;
     final narrow = viewport.width < 380;
@@ -242,7 +254,9 @@ class _CandidateEmailDialogState extends ConsumerState<CandidateEmailDialog> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '${candidate.fullName} · ${candidate.email}',
+                          [widget.candidateName, widget.candidateEmail]
+                              .where((value) => value.isNotEmpty)
+                              .join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -265,7 +279,7 @@ class _CandidateEmailDialogState extends ConsumerState<CandidateEmailDialog> {
                             child: Text(template.name),
                           ))
                       .toList(),
-                  onChanged: _isSending
+                  onChanged: _isSending || widget.startWithOffer
                       ? null
                       : (template) {
                           if (template == null) return;
@@ -401,7 +415,9 @@ class _CandidateEmailDialogState extends ConsumerState<CandidateEmailDialog> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.send_outlined, size: 16),
-                      label: Text(_isSending ? 'Sending…' : 'Send email'),
+                      label: Text(_isSending
+                          ? 'Sending…'
+                          : widget.startWithOffer ? 'Send offer' : 'Send email'),
                     ),
                   ],
                 ),
