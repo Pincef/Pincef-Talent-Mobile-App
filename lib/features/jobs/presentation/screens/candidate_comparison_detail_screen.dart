@@ -105,12 +105,13 @@ class _CvShortlist extends StatelessWidget {
             style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 12),
         Wrap(spacing: 12, runSpacing: 12, children: [
-          for (final entry in entries)
+          for (final (index, entry) in entries.indexed)
             SizedBox(
               width: (constraints.maxWidth - 12 * (columns - 1)) / columns,
               child: _CvComparisonCard(
                 entry: entry.candidate,
                 assessmentScore: entry.score,
+                emphasizeInterview: index == 0,
               ),
             ),
         ]),
@@ -123,10 +124,12 @@ class _CvComparisonCard extends StatelessWidget {
   const _CvComparisonCard({
     required this.entry,
     required this.assessmentScore,
+    required this.emphasizeInterview,
   });
 
   final CandidateRankingEntry entry;
   final num assessmentScore;
+  final bool emphasizeInterview;
 
   @override
   Widget build(BuildContext context) {
@@ -178,7 +181,11 @@ class _CvComparisonCard extends StatelessWidget {
               for (final skill in skills) Chip(label: Text(skill)),
             ]),
           ],
-          _ComparisonActions(applicationId: entry.applicationId, name: entry.name),
+          _ComparisonActions(
+            applicationId: entry.applicationId,
+            name: entry.name,
+            emphasizeInterview: emphasizeInterview,
+          ),
         ]),
       ),
     );
@@ -186,22 +193,34 @@ class _CvComparisonCard extends StatelessWidget {
 }
 
 class _ComparisonActions extends StatelessWidget {
-  const _ComparisonActions({required this.applicationId, required this.name});
+  const _ComparisonActions({required this.applicationId, required this.name,
+    this.emphasizeInterview = false});
 
   final String applicationId;
   final String name;
+  final bool emphasizeInterview;
 
   @override
   Widget build(BuildContext context) {
     if (applicationId.isEmpty) return const SizedBox.shrink();
+    void schedule() => showScheduleInterview(context, applicationId: applicationId);
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        OutlinedButton(
-          onPressed: () => showScheduleInterview(context, applicationId: applicationId),
-          style: OutlinedButton.styleFrom(foregroundColor: BrandColors.orange),
-          child: const Text('Schedule interview'),
-        ),
+        if (emphasizeInterview)
+          FilledButton(
+            onPressed: schedule,
+            style: FilledButton.styleFrom(backgroundColor: BrandColors.orange,
+              foregroundColor: Colors.white),
+            child: const Text('Schedule final interview'),
+          )
+        else
+          OutlinedButton(
+            onPressed: schedule,
+            style: OutlinedButton.styleFrom(foregroundColor: BrandColors.orange,
+              side: const BorderSide(color: BrandColors.orange)),
+            child: const Text('Schedule final interview'),
+          ),
         const SizedBox(height: 8),
         FilledButton(
           onPressed: () async {
