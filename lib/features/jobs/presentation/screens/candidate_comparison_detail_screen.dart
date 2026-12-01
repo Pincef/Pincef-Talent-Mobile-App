@@ -4,9 +4,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/brand_color.dart';
 import '../../../assessment/application/assessment_provider.dart';
+import '../../../interviews/presentation/schedule_interview_sheet_screen.dart';
 import '../../application/candidate_ranking_provider.dart';
 import '../../application/job_management_provider.dart';
 import '../../data/models/candidate_ranking_model.dart';
+import '../widgets/candidate_email_dialog.dart';
 
 /// Compares applicants for one selected job by their best graded assessment.
 /// The existing assessment creation, invitation, taking, and grading flows
@@ -176,8 +178,52 @@ class _CvComparisonCard extends StatelessWidget {
               for (final skill in skills) Chip(label: Text(skill)),
             ]),
           ],
+          _ComparisonActions(applicationId: entry.applicationId, name: entry.name),
         ]),
       ),
+    );
+  }
+}
+
+class _ComparisonActions extends StatelessWidget {
+  const _ComparisonActions({required this.applicationId, required this.name});
+
+  final String applicationId;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    if (applicationId.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        OutlinedButton(
+          onPressed: () => showScheduleInterview(context, applicationId: applicationId),
+          style: OutlinedButton.styleFrom(foregroundColor: BrandColors.orange),
+          child: const Text('Schedule interview'),
+        ),
+        const SizedBox(height: 8),
+        FilledButton(
+          onPressed: () async {
+            final sent = await showDialog<bool>(
+              context: context,
+              builder: (_) => CandidateEmailDialog(
+                applicationId: applicationId,
+                candidateName: name,
+                candidateEmail: '',
+                startWithOffer: true,
+              ),
+            );
+            if (sent == true && context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Offer email sent.')),
+              );
+            }
+          },
+          style: FilledButton.styleFrom(backgroundColor: BrandColors.navy),
+          child: const Text('Send offer'),
+        ),
+      ]),
     );
   }
 }
@@ -289,6 +335,11 @@ class _AssessmentRanking extends StatelessWidget {
             result: results[index],
             rank: index + 1,
             categories: sortedCategories,
+            showActions: !cvByCandidate.containsKey(
+              ((results[index]['candidate'] as Map)['_id'] ??
+                      (results[index]['candidate'] as Map)['id'])
+                  .toString(),
+            ),
           ),
         ),
     ]);
@@ -297,10 +348,12 @@ class _AssessmentRanking extends StatelessWidget {
 
 class _CandidateScoreCard extends StatelessWidget {
   const _CandidateScoreCard(
-      {required this.result, required this.rank, required this.categories});
+      {required this.result, required this.rank, required this.categories,
+      required this.showActions});
   final Map<String, dynamic> result;
   final int rank;
   final List<String> categories;
+  final bool showActions;
 
   @override
   Widget build(BuildContext context) {
@@ -314,6 +367,10 @@ class _CandidateScoreCard extends StatelessWidget {
       }
     }
     final total = (result['overallScore'] as num).round();
+    final application = result['application'];
+    final applicationId = application is Map
+        ? (application['_id'] ?? application['id'])?.toString()
+        : application is String ? application : null;
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -397,6 +454,8 @@ class _CandidateScoreCard extends StatelessWidget {
                   style: const TextStyle(
                       fontSize: 12, height: 1.4, color: BrandColors.muted)),
             ),
+          if (showActions && applicationId != null)
+            _ComparisonActions(applicationId: applicationId, name: name),
         ]),
       ),
     );
