@@ -95,6 +95,11 @@ final messageThreadsProvider = StateNotifierProvider.autoDispose<
   (ref) => ThreadListNotifier(ref),
 );
 
+enum MessageInboxFilter { all, unread }
+
+final messageInboxFilterProvider =
+    StateProvider<MessageInboxFilter>((ref) => MessageInboxFilter.all);
+
 final selectedMessageThreadProvider = StateProvider<String?>((ref) => null);
 
 /// One notifier per open conversation (family, keyed by conversationId).
@@ -194,7 +199,7 @@ class ConversationNotifier
     ]);
   }
 
-  void send(String text) {
+  Future<void> send(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
     final clientId = _uuid.v4();
@@ -212,13 +217,26 @@ class ConversationNotifier
     if (_socket.isConnected) {
       _socket.send(
           conversationId: conversationId, text: trimmed, clientId: clientId);
-    } else {
+      return;
+    }
+
+    try {
       // Socket briefly down (reconnecting) — fall back to REST so the
-      // message isn't silently lost; the ack still arrives later over the
-      // socket once it reconnects and reconciles the bubble as usual.
-      _ref
+      // message isn't silently lost.
+      final sent = await _ref
           .read(messagesRepositoryProvider)
           .sendViaRest(conversationId, trimmed, clientId, _myUserId);
+      final current = state.valueOrNull ?? [];
+      final index = current.indexWhere((message) => message.clientId == clientId);
+      if (index == -1) return;
+      final updated = [...current]..[index] = sent;
+      state = AsyncValue.data(updated);
+    } catch (_) {
+      final current = state.valueOrNull ?? [];
+      state = AsyncValue.data(
+        current.where((message) => message.clientId != clientId).toList(),
+      );
+      rethrow;
     }
   }
 
