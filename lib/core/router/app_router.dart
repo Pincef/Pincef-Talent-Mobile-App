@@ -42,6 +42,7 @@ import '../../features/jobs/data/models/application_model.dart';
 import '../../features/onboarding/presentation/screens/role_selection_screen.dart';
 import '../../features/profile/presentation/screens/recruiter_profile_screen.dart';
 import '../../features/setting/presentation/screens/settings_screen.dart';
+import '../../features/setting/presentation/screens/team_invite_accept_screen.dart';
 import '../../features/payments/presentation/screens/payment_screen.dart';
 import '../../features/messages/presentation/screens/messages_screen.dart';
 import '../../features/messages/presentation/screens/candidate_messages_screen.dart';
@@ -93,6 +94,16 @@ bool _isRecruiter(AuthState authState) {
 }
 
 bool _isAdmin(AuthState authState) => authState.user?.role == UserRole.admin;
+
+String? _safeTeamInviteDestination(String? value) {
+  if (value == null) return null;
+  final uri = Uri.tryParse(value);
+  if (uri?.path == '/team/accept' &&
+      RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(uri?.queryParameters['token'] ?? '')) {
+    return uri.toString();
+  }
+  return null;
+}
 
 /// Bridges a Riverpod StateNotifier's stream to something go_router's
 /// `refreshListenable` understands, so GoRouter re-runs `redirect` whenever
@@ -164,6 +175,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       // The logout-success dialog intentionally remains over the current
       // workspace until its user chooses a destination.
       if (!isLoggedIn && !isPublicRoute && !authState.hasJustLoggedOut) {
+        if (state.matchedLocation == '/team/accept') {
+          return Uri(path: '/login', queryParameters: {'returnTo': state.uri.toString()}).toString();
+        }
         return '/login';
       }
       // New accounts are authenticated immediately after sign-up, but must
@@ -172,8 +186,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (isLoggedIn &&
           _authEntryRoutes.contains(state.matchedLocation) &&
           !_postSignupRoutes.contains(state.matchedLocation)) {
-        final returnTo =
-            safeSharedJobDestination(state.uri.queryParameters['returnTo']);
+        final returnTo = safeSharedJobDestination(state.uri.queryParameters['returnTo']) ??
+            _safeTeamInviteDestination(state.uri.queryParameters['returnTo']);
         if (returnTo != null) return returnTo;
         return '/dashboard';
       }
@@ -238,6 +252,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/reset-password',
         builder: (context, state) => ResetPasswordScreen(
+          token: state.uri.queryParameters['token'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/team/accept',
+        builder: (context, state) => TeamInviteAcceptScreen(
           token: state.uri.queryParameters['token'] ?? '',
         ),
       ),
