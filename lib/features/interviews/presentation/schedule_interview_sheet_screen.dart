@@ -23,13 +23,13 @@ const _durations = [30, 45, 60, 90];
 
 /// Phones get a bottom sheet, tablets/desktop get a dialog.
 /// Pass [existing] to reschedule / edit instead of creating.
-Future<void> showScheduleInterview(BuildContext context,
+Future<bool?> showScheduleInterview(BuildContext context,
     {Interview? existing, String? applicationId}) {
   final narrow = MediaQuery.sizeOf(context).width < 760;
   final panel = ScheduleInterviewPanel(
       existing: existing, preselectedApplicationId: applicationId);
   if (narrow) {
-    return showModalBottomSheet<void>(
+    return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -40,7 +40,7 @@ Future<void> showScheduleInterview(BuildContext context,
       builder: (_) => FractionallySizedBox(heightFactor: .96, child: panel),
     );
   }
-  return showDialog<void>(
+  return showDialog<bool>(
     context: context,
     builder: (_) => Dialog(
       backgroundColor: Colors.white,
@@ -317,6 +317,7 @@ class _PanelState extends ConsumerState<ScheduleInterviewPanel> {
 
     try {
       String message;
+      bool? inviteSent;
       if (existing == null) {
         final r = await actions.create(CreateInterviewRequest(
           applicationId: _app!.applicationId,
@@ -326,6 +327,7 @@ class _PanelState extends ConsumerState<ScheduleInterviewPanel> {
           meetingUrl: link,
           notes: notes,
         ));
+        inviteSent = r.emailSent;
         message = r.emailSent
             ? 'Interview scheduled — invite emailed to the candidate'
             : 'Interview scheduled, but the invite email could not be sent';
@@ -344,7 +346,7 @@ class _PanelState extends ConsumerState<ScheduleInterviewPanel> {
           null => 'Interview updated',
         };
       }
-      nav.pop();
+      nav.pop(inviteSent);
       messenger.showSnackBar(SnackBar(
           content: Text(message), behavior: SnackBarBehavior.floating));
     } catch (e) {
