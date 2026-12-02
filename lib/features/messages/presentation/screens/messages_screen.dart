@@ -3,9 +3,153 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/paged_list_view.dart';
+import '../../../jobs/application/application_provider.dart';
+import '../../../jobs/application/job_management_provider.dart';
+import '../../../jobs/data/models/application_model.dart';
+import '../../../jobs/data/models/job_management_model.dart';
 import '../../application/messages_provider.dart';
 import '../../application/presence_provider.dart';
 import '../../data/messages_repository.dart';
+
+Future<void> _startNewConversation(BuildContext context, WidgetRef ref) async {
+  try {
+    final jobs = await ref.read(comparisonJobsProvider.future);
+    if (!context.mounted) return;
+    if (jobs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('There are no jobs to choose from yet.')),
+      );
+      return;
+    }
+
+    final job = await showDialog<JobPosting>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Choose a job'),
+        children: [
+          SizedBox(
+            width: 420,
+            height: 360,
+            child: ListView.builder(
+              itemCount: jobs.length,
+              itemBuilder: (_, index) {
+                final item = jobs[index];
+                return ListTile(
+                  title: Text(item.title),
+                  subtitle: Text(item.location),
+                  onTap: () => Navigator.pop(dialogContext, item),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+    if (job == null || !context.mounted) return;
+
+    final applicants = await ref
+        .read(applicationsRepositoryProvider)
+        .getAllJobApplications(job.id);
+    if (!context.mounted) return;
+    final eligibleApplicants = applicants
+        .where((applicant) => applicant.candidate.id.isNotEmpty)
+        .toList();
+    if (eligibleApplicants.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This job has no messageable applicants.')),
+      );
+      return;
+    }
+
+    final applicant = await showDialog<JobApplicantSummary>(
+      context: context,
+      builder: (_) => _ApplicantPickerDialog(applicants: eligibleApplicants),
+    );
+    if (applicant == null || !context.mounted) return;
+
+    final conversationId = await ref
+        .read(messagesRepositoryProvider)
+        .startConversationForApplication(applicant.id);
+    if (!context.mounted) return;
+    ref.invalidate(messageThreadsProvider);
+    ref.read(selectedMessageThreadProvider.notifier).state = conversationId;
+  } catch (error) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text("Couldn't start a conversation: $error")),
+    );
+  }
+}
+
+class _ApplicantPickerDialog extends StatefulWidget {
+  const _ApplicantPickerDialog({required this.applicants});
+
+  final List<JobApplicantSummary> applicants;
+
+  @override
+  State<_ApplicantPickerDialog> createState() => _ApplicantPickerDialogState();
+}
+
+class _ApplicantPickerDialogState extends State<_ApplicantPickerDialog> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _query.trim().toLowerCase();
+    final applicants = widget.applicants.where((applicant) {
+      final candidate = applicant.candidate;
+      final name = '${candidate.firstName} ${candidate.lastName}'.toLowerCase();
+      return query.isEmpty ||
+          name.contains(query) ||
+          candidate.email.toLowerCase().contains(query);
+    }).toList();
+
+    return AlertDialog(
+      title: const Text('Choose an applicant'),
+      content: SizedBox(
+        width: 420,
+        height: 400,
+        child: Column(
+          children: [
+            TextField(
+              autofocus: true,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Search applicants',
+              ),
+              onChanged: (value) => setState(() => _query = value),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: applicants.isEmpty
+                  ? const Center(child: Text('No matching applicants.'))
+                  : ListView.builder(
+                      itemCount: applicants.length,
+                      itemBuilder: (_, index) {
+                        final applicant = applicants[index];
+                        return ListTile(
+                          leading: const CircleAvatar(
+                              child: Icon(Icons.person_outline)),
+                          title: Text(
+                              '${applicant.candidate.firstName} ${applicant.candidate.lastName}'),
+                          subtitle: Text(applicant.status.label),
+                          onTap: () => Navigator.pop(context, applicant),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
+    );
+  }
+}
 
 class MessagesScreen extends ConsumerWidget {
   const MessagesScreen({super.key});
@@ -53,7 +197,11 @@ class MessagesScreen extends ConsumerWidget {
             if (!compact) {
               return Column(
                 children: [
-                  const _MessagesHeader(compact: false),
+                  _MessagesHeader(
+                    compact: false,
+                    onNewConversation: () =>
+                        _startNewConversation(context, ref),
+                  ),
                   Expanded(
                     child: Row(
                       children: [
@@ -82,7 +230,11 @@ class MessagesScreen extends ConsumerWidget {
             if (selectedThread == null) {
               return Column(
                 children: [
-                  const _MessagesHeader(compact: true),
+                  _MessagesHeader(
+                    compact: true,
+                    onNewConversation: () =>
+                        _startNewConversation(context, ref),
+                  ),
                   Expanded(child: _ThreadList(threads: items)),
                 ],
               );
@@ -99,13 +251,17 @@ class MessagesScreen extends ConsumerWidget {
   }
 }
 
-class _MessagesHeader extends StatelessWidget {
-  const _MessagesHeader({required this.compact});
+class _MessagesHeader extends ConsumerWidget {
+  const _MessagesHeader({
+    required this.compact,
+    required this.onNewConversation,
+  });
 
   final bool compact;
+  final VoidCallback onNewConversation;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Container(
       color: Colors.white,
       padding:
@@ -125,11 +281,7 @@ class _MessagesHeader extends StatelessWidget {
                 ),
                 SizedBox(height: 3),
                 Text(
-                  'Communicate directly with candidates, schedule next steps, and',
-                  style: TextStyle(fontSize: 9, color: AppColors.textSecondary),
-                ),
-                Text(
-                  'use automated response templates.',
+                  'Message candidates and use saved reply templates.',
                   style: TextStyle(fontSize: 9, color: AppColors.textSecondary),
                 ),
               ],
@@ -137,20 +289,32 @@ class _MessagesHeader extends StatelessWidget {
           ),
           if (!compact) ...[
             OutlinedButton.icon(
-              onPressed: () {},
+              onPressed: () async {
+                final selected = await showDialog<MessageInboxFilter>(
+                  context: context,
+                  builder: (dialogContext) => SimpleDialog(
+                    title: const Text('Filter conversations'),
+                    children: [
+                      for (final filter in MessageInboxFilter.values)
+                        RadioListTile<MessageInboxFilter>(
+                          value: filter,
+                          groupValue: ref.read(messageInboxFilterProvider),
+                          title: Text(filter == MessageInboxFilter.all
+                              ? 'All conversations'
+                              : 'Unread only'),
+                          onChanged: (value) =>
+                              Navigator.pop(dialogContext, value),
+                        ),
+                    ],
+                  ),
+                );
+                if (selected != null) {
+                  ref.read(messageInboxFilterProvider.notifier).state =
+                      selected;
+                }
+              },
               icon: const Icon(Icons.tune, size: 12),
-              label:
-                  const Text('Filter Pipeline', style: TextStyle(fontSize: 9)),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.textPrimary,
-                side: const BorderSide(color: AppColors.divider),
-              ),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
-              onPressed: () {},
-              icon: const Icon(Icons.group_add_outlined, size: 12),
-              label: const Text('Message Team', style: TextStyle(fontSize: 9)),
+              label: const Text('Filter Inbox', style: TextStyle(fontSize: 9)),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.textPrimary,
                 side: const BorderSide(color: AppColors.divider),
@@ -159,7 +323,7 @@ class _MessagesHeader extends StatelessWidget {
             const SizedBox(width: 8),
           ],
           FilledButton.icon(
-            onPressed: () {},
+            onPressed: onNewConversation,
             icon: const Icon(Icons.add, size: 13),
             label:
                 const Text('New Conversation', style: TextStyle(fontSize: 9)),
@@ -176,14 +340,33 @@ class _MessagesHeader extends StatelessWidget {
   }
 }
 
-class _ThreadList extends ConsumerWidget {
+class _ThreadList extends ConsumerStatefulWidget {
   const _ThreadList({required this.threads});
 
   final List<MessageThread> threads;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ThreadList> createState() => _ThreadListState();
+}
+
+class _ThreadListState extends ConsumerState<_ThreadList> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final threads = widget.threads;
     final selected = ref.watch(selectedMessageThreadProvider);
+    final filter = ref.watch(messageInboxFilterProvider);
+    final query = _query.trim().toLowerCase();
+    final visibleThreads = threads.where((thread) {
+      final matchesQuery = query.isEmpty ||
+          thread.name.toLowerCase().contains(query) ||
+          thread.role.toLowerCase().contains(query) ||
+          thread.preview.toLowerCase().contains(query);
+      final matchesFilter =
+          filter == MessageInboxFilter.all || thread.unread;
+      return matchesQuery && matchesFilter;
+    }).toList();
 
     return Container(
       color: Colors.white,
@@ -192,6 +375,7 @@ class _ThreadList extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.all(12),
             child: TextField(
+              onChanged: (value) => setState(() => _query = value),
               decoration: InputDecoration(
                 isDense: true,
                 hintText: 'Search candidates',
@@ -205,14 +389,32 @@ class _ThreadList extends ConsumerWidget {
               ),
             ),
           ),
-          _InboxTabs(unreadCount: threads.where((t) => t.unread).length),
+          _InboxTabs(
+            unreadCount: threads.where((t) => t.unread).length,
+            selected: filter,
+            onSelected: (value) =>
+                ref.read(messageInboxFilterProvider.notifier).state = value,
+          ),
           Expanded(
-            child: PagedListView<MessageThread>(
-              items: threads,
-              pageSize: 12,
-              separatorBuilder: (_, __) =>
-                  const Divider(height: 1, color: AppColors.divider),
-              itemBuilder: (_, thread, i) {
+            child: visibleThreads.isEmpty
+                ? Center(
+                    child: Text(
+                      query.isNotEmpty
+                          ? 'No conversations match your search.'
+                          : filter == MessageInboxFilter.unread
+                              ? 'You have no unread conversations.'
+                              : 'No conversations yet.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          fontSize: 10, color: AppColors.textSecondary),
+                    ),
+                  )
+                : PagedListView<MessageThread>(
+                    items: visibleThreads,
+                    pageSize: 12,
+                    separatorBuilder: (_, __) =>
+                        const Divider(height: 1, color: AppColors.divider),
+                    itemBuilder: (_, thread, i) {
                 final active = selected == thread.id;
                 final online = ref.watch(presenceProvider
                     .select((p) => p[thread.partnerId]?.online ?? false));
@@ -288,8 +490,6 @@ class _ThreadList extends ConsumerWidget {
                                   ],
                                 ],
                               ),
-                              const SizedBox(height: 5),
-                              _StatusChip(label: thread.status),
                             ],
                           ),
                         ),
@@ -297,8 +497,8 @@ class _ThreadList extends ConsumerWidget {
                     ),
                   ),
                 );
-              },
-            ),
+                    },
+                  ),
           ),
         ],
       ),
@@ -307,8 +507,14 @@ class _ThreadList extends ConsumerWidget {
 }
 
 class _InboxTabs extends StatelessWidget {
-  const _InboxTabs({required this.unreadCount});
+  const _InboxTabs({
+    required this.unreadCount,
+    required this.selected,
+    required this.onSelected,
+  });
   final int unreadCount;
+  final MessageInboxFilter selected;
+  final ValueChanged<MessageInboxFilter> onSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -316,9 +522,17 @@ class _InboxTabs extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 7),
       child: Row(
         children: [
-          const _Tab(text: 'All', active: true),
+          _Tab(
+            text: 'All',
+            active: selected == MessageInboxFilter.all,
+            onTap: () => onSelected(MessageInboxFilter.all),
+          ),
           const SizedBox(width: 12),
-          const _Tab(text: 'Shortlisted'),
+          _Tab(
+            text: unreadCount == 0 ? 'Unread' : 'Unread ($unreadCount)',
+            active: selected == MessageInboxFilter.unread,
+            onTap: () => onSelected(MessageInboxFilter.unread),
+          ),
           const Spacer(),
           if (unreadCount > 0)
             Container(
@@ -336,19 +550,27 @@ class _InboxTabs extends StatelessWidget {
 }
 
 class _Tab extends StatelessWidget {
-  const _Tab({required this.text, this.active = false});
+  const _Tab({required this.text, required this.onTap, this.active = false});
 
   final String text;
   final bool active;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: 9,
-        fontWeight: active ? FontWeight.w800 : FontWeight.w500,
-        color: active ? AppColors.textPrimary : AppColors.textSecondary,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(4),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 9,
+            fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+            color: active ? AppColors.textPrimary : AppColors.textSecondary,
+          ),
+        ),
       ),
     );
   }
@@ -368,6 +590,7 @@ class _ConversationPane extends ConsumerStatefulWidget {
 
 class _ConversationPaneState extends ConsumerState<_ConversationPane> {
   final _controller = TextEditingController();
+  bool _isSending = false;
 
   @override
   void dispose() {
@@ -375,11 +598,24 @@ class _ConversationPaneState extends ConsumerState<_ConversationPane> {
     super.dispose();
   }
 
-  void _send() {
-    ref
-        .read(conversationProvider(widget.thread.id).notifier)
-        .send(_controller.text);
-    _controller.clear();
+  Future<void> _send() async {
+    final text = _controller.text;
+    if (text.trim().isEmpty || _isSending) return;
+    setState(() => _isSending = true);
+    try {
+      await ref
+          .read(conversationProvider(widget.thread.id).notifier)
+          .send(text);
+      if (mounted && _controller.text == text) _controller.clear();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Message could not be sent: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
   }
 
   @override
@@ -413,11 +649,18 @@ class _ConversationPaneState extends ConsumerState<_ConversationPane> {
                     itemBuilder: (_, message, __) => _Bubble(message: message),
                   ),
                 ),
-                const _InterviewCard(),
               ]),
             ),
-            const _SuggestedReplies(),
-            _Composer(controller: _controller, onSend: _send),
+            _SuggestedReplies(
+              candidateName: widget.thread.name,
+              controller: _controller,
+            ),
+            _Composer(
+              controller: _controller,
+              candidateName: widget.thread.name,
+              isSending: _isSending,
+              onSend: _send,
+            ),
           ],
         ),
       ),
@@ -474,7 +717,6 @@ class _ConversationHeader extends ConsumerWidget {
               ],
             ),
           ),
-          const _StatusChip(label: 'Match 90%'),
         ],
       ),
     );
@@ -546,60 +788,46 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-class _InterviewCard extends StatelessWidget {
-  const _InterviewCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: AppColors.divider),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.calendar_month, size: 20, color: AppColors.orange),
-          SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Technical Architecture Discussion',
-                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700)),
-                Text('Thu, Oct 16 · 2:00 PM PST · Google Meet',
-                    style:
-                        TextStyle(fontSize: 8, color: AppColors.textSecondary)),
-              ],
-            ),
-          ),
-          Icon(Icons.check_circle, size: 13, color: AppColors.orange),
-        ],
-      ),
-    );
-  }
-}
-
 class _SuggestedReplies extends StatelessWidget {
-  const _SuggestedReplies();
+  const _SuggestedReplies({
+    required this.candidateName,
+    required this.controller,
+  });
+
+  final String candidateName;
+  final TextEditingController controller;
 
   @override
   Widget build(BuildContext context) {
+    final firstName = candidateName.trim().split(' ').first;
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(24, 4, 24, 7),
-      child: const SingleChildScrollView(
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            Text('✨ Suggested Next Steps',
+            const Text('✨ Suggested Next Steps',
                 style: TextStyle(fontSize: 8, color: AppColors.orange)),
-            SizedBox(width: 9),
-            _Suggestion(text: 'Confirm Thursday slot'),
-            _Suggestion(text: 'Share interview prep guidelines'),
-            _Suggestion(text: 'Request a portfolio'),
+            const SizedBox(width: 9),
+            _Suggestion(
+              label: 'Confirm interview time',
+              message:
+                  'Hi $firstName, please confirm whether the interview time in your email works for you.',
+              controller: controller,
+            ),
+            _Suggestion(
+              label: 'Share interview preparation',
+              message:
+                  'Hi $firstName, please let me know if you would like any additional information to prepare for the interview.',
+              controller: controller,
+            ),
+            _Suggestion(
+              label: 'Ask a question',
+              message:
+                  'Hi $firstName, do you have any questions about the role or the interview process?',
+              controller: controller,
+            ),
           ],
         ),
       ),
@@ -608,27 +836,45 @@ class _SuggestedReplies extends StatelessWidget {
 }
 
 class _Suggestion extends StatelessWidget {
-  const _Suggestion({required this.text});
+  const _Suggestion({
+    required this.label,
+    required this.message,
+    required this.controller,
+  });
 
-  final String text;
+  final String label;
+  final String message;
+  final TextEditingController controller;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(right: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-      decoration: BoxDecoration(
-          border: Border.all(color: AppColors.divider),
-          borderRadius: BorderRadius.circular(3)),
-      child: Text(text, style: const TextStyle(fontSize: 7.5)),
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: ActionChip(
+        label: Text(label, style: const TextStyle(fontSize: 7.5)),
+        visualDensity: VisualDensity.compact,
+        onPressed: () {
+          controller.value = TextEditingValue(
+            text: message,
+            selection: TextSelection.collapsed(offset: message.length),
+          );
+        },
+      ),
     );
   }
 }
 
 class _Composer extends StatelessWidget {
-  const _Composer({required this.controller, required this.onSend});
+  const _Composer({
+    required this.controller,
+    required this.candidateName,
+    required this.isSending,
+    required this.onSend,
+  });
 
   final TextEditingController controller;
+  final String candidateName;
+  final bool isSending;
   final VoidCallback onSend;
 
   @override
@@ -651,8 +897,7 @@ class _Composer extends StatelessWidget {
               decoration: const InputDecoration(
                 isDense: true,
                 border: InputBorder.none,
-                hintText:
-                    'Type your message or use /template to insert\na formatted template...',
+                hintText: 'Type a message to this candidate...',
                 hintStyle:
                     TextStyle(fontSize: 9, color: AppColors.textSecondary),
               ),
@@ -661,12 +906,41 @@ class _Composer extends StatelessWidget {
             const SizedBox(height: 11),
             Row(
               children: [
-                const Text('B   I   ◉   ◇   ⌁',
-                    style:
-                        TextStyle(fontSize: 8, color: AppColors.textSecondary)),
+                PopupMenuButton<int>(
+                  tooltip: 'Insert a message template',
+                  onSelected: (index) {
+                    final firstName = candidateName.split(' ').first;
+                    final templates = [
+                      'Hi $firstName, thank you for your interest in the role. Do you have any questions about the next steps?',
+                      'Hi $firstName, please confirm whether the interview time in your email works for you.',
+                      'Hi $firstName, we have received your message and will get back to you shortly.',
+                    ];
+                    final text = templates[index];
+                    controller.value = TextEditingValue(
+                      text: text,
+                      selection: TextSelection.collapsed(offset: text.length),
+                    );
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 0, child: Text('Application follow-up')),
+                    PopupMenuItem(value: 1, child: Text('Interview confirmation')),
+                    PopupMenuItem(value: 2, child: Text('Response received')),
+                  ],
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 4),
+                    child: Row(children: [
+                      Icon(Icons.article_outlined,
+                          size: 14, color: AppColors.textSecondary),
+                      SizedBox(width: 5),
+                      Text('Templates',
+                          style: TextStyle(
+                              fontSize: 8, color: AppColors.textSecondary)),
+                    ]),
+                  ),
+                ),
                 const Spacer(),
                 FilledButton(
-                  onPressed: onSend,
+                  onPressed: isSending ? null : onSend,
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.orange,
                     minimumSize: const Size(62, 25),
@@ -674,33 +948,18 @@ class _Composer extends StatelessWidget {
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(3)),
                   ),
-                  child: const Text('Send  ▸', style: TextStyle(fontSize: 8)),
+                  child: isSending
+                      ? const SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Send  ▸', style: TextStyle(fontSize: 8)),
                 ),
               ],
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      decoration: BoxDecoration(
-          color: const Color(0xFFE8F7EF),
-          borderRadius: BorderRadius.circular(3)),
-      child: Text(
-        label,
-        style: const TextStyle(
-            fontSize: 7, color: Color(0xFF15995A), fontWeight: FontWeight.w600),
       ),
     );
   }
