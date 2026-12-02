@@ -46,7 +46,10 @@ class CandidateMessagesScreen extends ConsumerWidget {
             if (!compact) {
               return Column(
                 children: [
-                  const _CandidateHeader(compact: false),
+                  _CandidateHeader(
+                    compact: false,
+                    unreadCount: items.where((contact) => contact.unread).length,
+                  ),
                   Expanded(
                     child: Row(
                       children: [
@@ -76,7 +79,10 @@ class CandidateMessagesScreen extends ConsumerWidget {
             if (selectedContact == null) {
               return Column(
                 children: [
-                  const _CandidateHeader(compact: true),
+                  _CandidateHeader(
+                    compact: true,
+                    unreadCount: items.where((contact) => contact.unread).length,
+                  ),
                   Expanded(child: _CandidateInbox(contacts: items)),
                 ],
               );
@@ -94,9 +100,10 @@ class CandidateMessagesScreen extends ConsumerWidget {
 }
 
 class _CandidateHeader extends StatelessWidget {
-  const _CandidateHeader({required this.compact});
+  const _CandidateHeader({required this.compact, required this.unreadCount});
 
   final bool compact;
+  final int unreadCount;
 
   @override
   Widget build(BuildContext context) {
@@ -129,13 +136,12 @@ class _CandidateHeader extends StatelessWidget {
             ),
           ),
           if (!compact) ...[
-            const _HeaderBadge(
-                icon: Icons.circle, text: '2 Unread', color: AppColors.orange),
-            const SizedBox(width: 7),
-            const _HeaderBadge(
-                icon: Icons.event,
-                text: '1 Interview Scheduled',
-                color: AppColors.orange),
+            if (unreadCount > 0)
+              _HeaderBadge(
+                icon: Icons.circle,
+                text: '$unreadCount unread',
+                color: AppColors.orange,
+              ),
           ],
         ],
       ),
@@ -170,13 +176,27 @@ class _HeaderBadge extends StatelessWidget {
   }
 }
 
-class _CandidateInbox extends ConsumerWidget {
+class _CandidateInbox extends ConsumerStatefulWidget {
   const _CandidateInbox({required this.contacts});
 
   final List<CandidateChatContact> contacts;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_CandidateInbox> createState() => _CandidateInboxState();
+}
+
+class _CandidateInboxState extends ConsumerState<_CandidateInbox> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final contacts = widget.contacts.where((contact) {
+      final query = _query.trim().toLowerCase();
+      return query.isEmpty ||
+          contact.name.toLowerCase().contains(query) ||
+          contact.company.toLowerCase().contains(query) ||
+          contact.preview.toLowerCase().contains(query);
+    }).toList();
     final selected = ref.watch(selectedCandidateContactProvider);
 
     return Container(
@@ -186,6 +206,7 @@ class _CandidateInbox extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.all(12),
             child: TextField(
+              onChanged: (value) => setState(() => _query = value),
               decoration: InputDecoration(
                 hintText: 'Search recruiters...',
                 hintStyle: const TextStyle(fontSize: 9),
@@ -198,11 +219,17 @@ class _CandidateInbox extends ConsumerWidget {
             ),
           ),
           Expanded(
-            child: PagedListView<CandidateChatContact>(
-              items: contacts,
-              pageSize: 12,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (_, contact, index) {
+            child: contacts.isEmpty
+                ? const Center(
+                    child: Text('No conversations match your search.',
+                        style: TextStyle(
+                            fontSize: 10, color: AppColors.textSecondary)),
+                  )
+                : PagedListView<CandidateChatContact>(
+                    items: contacts,
+                    pageSize: 12,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, contact, index) {
                 final online = ref.watch(presenceProvider
                     .select((p) => p[contact.partnerId]?.online ?? false));
                 return InkWell(
@@ -281,8 +308,8 @@ class _CandidateInbox extends ConsumerWidget {
                     ),
                   ),
                 );
-              },
-            ),
+                    },
+                  ),
           ),
         ],
       ),
@@ -304,6 +331,7 @@ class _CandidateConversation extends ConsumerStatefulWidget {
 class _CandidateConversationState
     extends ConsumerState<_CandidateConversation> {
   final _controller = TextEditingController();
+  bool _isSending = false;
 
   @override
   void dispose() {
@@ -311,11 +339,24 @@ class _CandidateConversationState
     super.dispose();
   }
 
-  void _send() {
-    ref
-        .read(conversationProvider(widget.contact.id).notifier)
-        .send(_controller.text);
-    _controller.clear();
+  Future<void> _send() async {
+    final text = _controller.text;
+    if (text.trim().isEmpty || _isSending) return;
+    setState(() => _isSending = true);
+    try {
+      await ref
+          .read(conversationProvider(widget.contact.id).notifier)
+          .send(text);
+      if (mounted && _controller.text == text) _controller.clear();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Message could not be sent: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
   }
 
   @override
@@ -353,7 +394,11 @@ class _CandidateConversationState
                 ),
               ]),
             ),
-            _CandidateComposer(controller: _controller, onSend: _send),
+            _CandidateComposer(
+              controller: _controller,
+              isSending: _isSending,
+              onSend: _send,
+            ),
           ],
         ),
       ),
@@ -410,17 +455,6 @@ class _CandidateConversationHeader extends ConsumerWidget {
               ],
             ),
           ),
-          if (MediaQuery.sizeOf(context).width >= 500) ...[
-            const _HeaderBadge(
-                icon: Icons.work_outline,
-                text: 'View Job Spec',
-                color: AppColors.textPrimary),
-            const SizedBox(width: 6),
-            const _HeaderBadge(
-                icon: Icons.business_outlined,
-                text: 'Company Profile',
-                color: AppColors.textPrimary),
-          ],
         ],
       ),
     );
@@ -482,9 +516,14 @@ class _CandidateBubble extends StatelessWidget {
 }
 
 class _CandidateComposer extends StatelessWidget {
-  const _CandidateComposer({required this.controller, required this.onSend});
+  const _CandidateComposer({
+    required this.controller,
+    required this.isSending,
+    required this.onSend,
+  });
 
   final TextEditingController controller;
+  final bool isSending;
   final VoidCallback onSend;
 
   @override
@@ -496,9 +535,6 @@ class _CandidateComposer extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.attach_file,
-                  size: 15, color: AppColors.textSecondary),
-              const SizedBox(width: 9),
               Expanded(
                 child: TextField(
                   controller: controller,
@@ -513,7 +549,7 @@ class _CandidateComposer extends StatelessWidget {
                 ),
               ),
               FilledButton(
-                onPressed: onSend,
+                onPressed: isSending ? null : onSend,
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.orange,
                   minimumSize: const Size(30, 30),
@@ -521,7 +557,13 @@ class _CandidateComposer extends StatelessWidget {
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(5)),
                 ),
-                child: const Icon(Icons.send, size: 14),
+                child: isSending
+                    ? const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.send, size: 14),
               ),
             ],
           ),
