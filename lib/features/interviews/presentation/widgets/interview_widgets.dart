@@ -7,6 +7,9 @@ import '../../application/interview_provider.dart';
 import '../interview_room_screen.dart';
 import 'interview_theme.dart';
 import '../schedule_interview_sheet_screen.dart';
+import '../../../jobs/data/models/application_model.dart';
+import '../../../jobs/application/application_provider.dart';
+import '../../../jobs/presentation/widgets/candidate_email_dialog.dart';
 
 Future<void> openMeeting(BuildContext context, String url) async {
   final uri = Uri.tryParse(url);
@@ -253,6 +256,55 @@ class _DetailsSheetState extends ConsumerState<_DetailsSheet> {
     );
   }
 
+  Future<void> _completeInterview() async {
+    final i = widget.interview;
+    setState(() => _busy = true);
+    try {
+      await ref.read(interviewActionsProvider).closeOut(
+            i.id,
+            InterviewStatus.completed,
+          );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(widget.host).showSnackBar(const SnackBar(
+        content: Text('Interview marked as completed'),
+        behavior: SnackBarBehavior.floating,
+      ));
+      final chooseOffer = await showDialog<bool>(
+        context: widget.host,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Interview completed'),
+          content: Text('Would you like to send an offer to ${i.candidate.name}?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Later')),
+            FilledButton.icon(onPressed: () => Navigator.pop(ctx, true), icon: const Icon(Icons.send_outlined), label: const Text('Prepare offer')),
+          ],
+        ),
+      );
+      if (chooseOffer != true || !widget.host.mounted) return;
+      final sent = await showDialog<bool>(
+        context: widget.host,
+        builder: (_) => CandidateEmailDialog(
+          applicationId: i.applicationId,
+          candidateName: i.candidate.name,
+          candidateEmail: i.candidate.email,
+          startWithOffer: true,
+        ),
+      );
+      if (sent == true && widget.host.mounted) {
+        await ProviderScope.containerOf(widget.host)
+            .read(applicationsRepositoryProvider)
+            .updateApplicationStatus(i.applicationId, ApplicationBackendStatus.offered);
+        toast(widget.host, 'Offer email sent to ${i.candidate.name}.');
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _busy = false);
+        toast(context, errorMessage(e));
+      }
+    }
+  }
+
   Widget _row(IconData icon, String label, Widget value) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -405,13 +457,7 @@ class _DetailsSheetState extends ConsumerState<_DetailsSheet> {
               Row(children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: _busy
-                        ? null
-                        : () => _run(() async {
-                              await actions.closeOut(
-                                  i.id, InterviewStatus.completed);
-                              return 'Marked as completed';
-                            }),
+                    onPressed: _busy ? null : _completeInterview,
                     icon: const Icon(Icons.task_alt, size: 18),
                     label: const Text('Mark completed'),
                   ),
