@@ -215,6 +215,9 @@ class _AppShellRouteState extends ConsumerState<AppShellRoute> {
         // disposing it on navigation, autoDispose alone won't fire here.
         // Explicitly invalidating on logout guarantees the next login
         // never sees the previous session's cached inbox/thread data.
+        ref.invalidate(dashboardProvider);
+        ref.invalidate(recruiterDashboardProvider);
+        ref.invalidate(jobManagementProvider);
         ref.invalidate(messageThreadsProvider);
         ref.invalidate(candidateContactsProvider);
         ref.invalidate(chatSocketProvider);
