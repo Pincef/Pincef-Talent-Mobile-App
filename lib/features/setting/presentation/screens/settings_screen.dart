@@ -8,6 +8,7 @@ import 'package:talentbridge/features/auth/data/models/user_model.dart';
 import '../widgets/account_tab_widget.dart';
 import '../widgets/profile_information_tab.widget.dart';
 import '../widgets/security_tab_widget.dart';
+import 'team_management_screen.dart';
 
 /// Body content for the /settings route — AppShell already provides the
 /// sidebar/topbar. Notifications isn't a tab here since it already exists
@@ -28,9 +29,15 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabController =
-      TabController(length: 2, vsync: this);
+  late final TabController _tabController;
   String? _lastRequestedTab;
+
+  @override
+  void initState() {
+    super.initState();
+    final recruiter = ref.read(authProvider).user?.role == UserRole.recruiter;
+    _tabController = TabController(length: recruiter ? 3 : 2, vsync: this);
+  }
 
   @override
   void didChangeDependencies() {
@@ -40,6 +47,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     _lastRequestedTab = requestedTab;
     if (requestedTab == 'security') {
       _tabController.index = 1;
+    } else if (requestedTab == 'team' && _tabController.length == 3) {
+      _tabController.index = 2;
     } else if (requestedTab == null) {
       _tabController.index = 0;
     }
@@ -109,6 +118,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                   label: isRecruiter ? 'Security' : 'Security & Privacy',
                 ),
               ),
+              if (isRecruiter)
+                const Tab(
+                  height: 36,
+                  child: _TabLabel(icon: Icons.groups_outlined, label: 'Team'),
+                ),
             ],
           ),
           const Divider(height: 1, color: AppColors.divider),
@@ -121,6 +135,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     ? const AccountTab()
                     : const ProfileInformationTab(),
                 const SecurityTab(),
+                if (isRecruiter) const TeamManagementScreen(),
               ],
             ),
           ),
