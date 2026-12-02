@@ -1,7 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../auth/application/auth_provider.dart' show dioProvider;
+import '../../auth/application/auth_provider.dart' show authProvider, dioProvider;
 import '../data/candidate_dashboard_repository.dart';
 import '../data/model/dashboard_models.dart';
 
@@ -68,5 +68,10 @@ class CandidateDashboardNotifier
 
 final dashboardProvider =
     StateNotifierProvider<CandidateDashboardNotifier, CandidateDashboardState>(
-        (ref) =>
-            CandidateDashboardNotifier(ref.watch(dashboardRepositoryProvider)));
+        (ref) {
+  // Bind cached dashboard data to the authenticated account so a later login
+  // cannot reuse the previous account's summary.
+  ref.watch(authProvider.select((auth) =>
+      '${auth.user?.id ?? ''}:${auth.user?.role.toString() ?? ''}'));
+  return CandidateDashboardNotifier(ref.watch(dashboardRepositoryProvider));
+});
