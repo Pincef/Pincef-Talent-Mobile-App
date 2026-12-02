@@ -635,7 +635,7 @@ class _PlanCard extends StatelessWidget {
         'Custom pipelines: up to 10',
         'Automated assessment generation and grading',
         'Interview tools: 5 invitations per job; Google Calendar',
-        '30 assessment invitations per job; 5 team seats',
+        '30 assessment invitations per job; 9 additional team seats',
         'Job description generation; 3 assessment stages per custom pipeline',
       ];
     }
@@ -647,6 +647,7 @@ class _PlanCard extends StatelessWidget {
         'Compare up to 20 candidates',
         'Messaging, reports, and auto-invite shortlisted candidates',
         '20 assessment invitations per job',
+        'Invite up to 4 additional team members',
       ];
     }
     return plan.features;
