@@ -87,7 +87,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           context.go('/dashboard');
         }
       } else {
-        context.go(safeSharedJobDestination(widget.returnTo) ??
+        context.go(_safePostLoginDestination(widget.returnTo) ??
             (user?.role == UserRole.admin ? '/admin' : '/dashboard'));
       }
     } catch (_) {
@@ -114,6 +114,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  String? _safePostLoginDestination(String? value) {
+    final sharedJob = safeSharedJobDestination(value);
+    if (sharedJob != null) return sharedJob;
+    if (value == null) return null;
+    final uri = Uri.tryParse(value);
+    if (uri?.path == '/team/accept' &&
+        RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(uri?.queryParameters['token'] ?? '')) {
+      return uri.toString();
+    }
+    return null;
   }
 
   Future<void> _continueWithGoogle() async {
