@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/brand_color.dart';
 import '../../../assessment/application/assessment_provider.dart';
 import '../../../interviews/presentation/schedule_interview_sheet_screen.dart';
+import '../../../messages/application/messages_provider.dart'
+    show messagesRepositoryProvider, selectedMessageThreadProvider, messageThreadsProvider;
 import '../../application/candidate_ranking_provider.dart';
 import '../../application/job_management_provider.dart';
 import '../../data/models/candidate_ranking_model.dart';
@@ -192,7 +194,7 @@ class _CvComparisonCard extends StatelessWidget {
   }
 }
 
-class _ComparisonActions extends StatelessWidget {
+class _ComparisonActions extends ConsumerWidget {
   const _ComparisonActions({required this.applicationId, required this.name,
     this.emphasizeInterview = false});
 
@@ -201,9 +203,47 @@ class _ComparisonActions extends StatelessWidget {
   final bool emphasizeInterview;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (applicationId.isEmpty) return const SizedBox.shrink();
-    void schedule() => showScheduleInterview(context, applicationId: applicationId);
+    Future<void> schedule() async {
+      final inviteSent = await showScheduleInterview(
+        context,
+        applicationId: applicationId,
+      );
+      if (inviteSent != true || !context.mounted) return;
+      final shouldMessage = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Interview invite sent'),
+          content: Text('Would you like to message $name?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Continue'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Message candidate'),
+            ),
+          ],
+        ),
+      );
+      if (shouldMessage != true || !context.mounted) return;
+      try {
+        final conversationId = await ref
+            .read(messagesRepositoryProvider)
+            .startConversationForApplication(applicationId);
+        if (!context.mounted) return;
+        ref.invalidate(messageThreadsProvider);
+        ref.read(selectedMessageThreadProvider.notifier).state = conversationId;
+        context.go('/messages');
+      } catch (error) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Couldn't start a conversation: $error")),
+        );
+      }
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
