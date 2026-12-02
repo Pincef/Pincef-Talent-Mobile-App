@@ -314,8 +314,12 @@ final routerProvider = Provider<GoRouter>((ref) {
               // print(
               //     'Role check in /dashboard builder: ${_isRecruiter(authState) ? 'recruiter' : 'candidate'}');
               return _isRecruiter(authState)
-                  ? const RecruiterDashboardScreen()
-                  : const CandidateDashboardScreen();
+                  ? RecruiterDashboardScreen(
+                      key: ValueKey('recruiter-dashboard-${authState.user?.id}'),
+                    )
+                  : CandidateDashboardScreen(
+                      key: ValueKey('candidate-dashboard-${authState.user?.id}'),
+                    );
             },
           ),
           GoRoute(
