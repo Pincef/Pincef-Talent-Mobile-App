@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../auth/application/auth_provider.dart' show authProvider;
 import '../../../core/network/dio_provider.dart';
 import '../data/recruiter_dashboard_repository.dart';
 import '../data/model/recruiter_dashboard_models.dart';
@@ -57,6 +58,9 @@ class RecruiterDashboardNotifier
 final recruiterDashboardProvider =
     StateNotifierProvider<RecruiterDashboardNotifier, RecruiterDashboardState>(
         (ref) {
+  // Bind cached dashboard data to the authenticated account.
+  ref.watch(authProvider.select((auth) =>
+      '${auth.user?.id ?? ''}:${auth.user?.role.toString() ?? ''}'));
   return RecruiterDashboardNotifier(
       ref.watch(recruiterDashboardRepositoryProvider));
 });
