@@ -35,6 +35,7 @@ abstract final class ModuleCodes {
   static const aiCandidateOutreachReporting = 'ai.candidate_outreach_reporting';
   static const aiCandidateOutreachSecurity = 'ai.candidate_outreach_security';
   static const teamExtraSeats = 'team.extra_seats';
+  static const teamManagement = 'team.management';
   static const hiringPipeline = 'hiring.pipeline';
   static const aiCvParsing = 'ai.cv_parsing';
   static const aiJobDescriptionGeneration = 'ai.job_description_generation';
