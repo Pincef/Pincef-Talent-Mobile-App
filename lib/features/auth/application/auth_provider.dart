@@ -204,6 +204,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     final user = await _repository.refreshSession();
     state = AuthState(user: user);
   }
+
+  Future<void> completeAppTutorial() => _repository.markAppTutorialComplete();
 }
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>(
