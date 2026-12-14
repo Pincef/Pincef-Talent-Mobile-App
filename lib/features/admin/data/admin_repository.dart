@@ -348,6 +348,28 @@ class AdminRepository {
     );
   }
 
+  Future<AdminPaginatedResult<AdminJobRecord>> listExternalJobs({
+    int page = 1, int limit = 8, String search = '',
+  }) async {
+    final data = await _request(() => _dio.get('/admin/external-jobs', queryParameters: {
+      'page': page, 'limit': limit, if (search.trim().isNotEmpty) 'search': search.trim(),
+    }));
+    return AdminPaginatedResult.fromJson(
+      Map<String, dynamic>.from(data as Map), AdminJobRecord.fromJson, 'externalJobs');
+  }
+
+  Future<void> createExternalJob(Map<String, dynamic> payload) async {
+    await _request(() => _dio.post('/admin/external-jobs', data: payload));
+  }
+
+  Future<void> updateExternalJob(String id, Map<String, dynamic> payload) async {
+    await _request(() => _dio.patch('/admin/external-jobs/$id', data: payload));
+  }
+
+  Future<void> deleteExternalJob(String id) async {
+    await _request(() => _dio.delete('/admin/external-jobs/$id'));
+  }
+
   Future<AdminPaginatedResult<AdminTicketRecord>> listTickets({
     int page = 1,
     int limit = 8,
