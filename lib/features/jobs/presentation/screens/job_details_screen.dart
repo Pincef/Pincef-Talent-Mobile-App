@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:talentbridge/core/widgets/app_toast.dart';
 import '../../../../core/router/return_destination.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -235,6 +236,22 @@ class _Body extends StatelessWidget {
                               fontSize: 12.5,
                               color: BrandColors.muted,
                               height: 1.6)),
+                    ),
+                  ));
+                }
+                if (job.isExternal) {
+                  sections.add(SizedBox(
+                    width: factWidth,
+                    child: _SectionCard(
+                      title: 'How to apply',
+                      child: Text(
+                        job.externalApplicationInstructions?.trim().isNotEmpty == true
+                            ? job.externalApplicationInstructions!.trim()
+                            : job.externalApplyMethod == 'email'
+                                ? 'Send your application to ${job.externalApplicationEmail ?? 'the listed email address'}.'
+                                : 'Continue to the employer’s application page using the button below.',
+                        style: const TextStyle(fontSize: 12.5, color: BrandColors.muted, height: 1.6),
+                      ),
                     ),
                   ));
                 }
@@ -668,6 +685,32 @@ class _CandidateActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (job.isExternal) {
+      return _ApplyButton(
+        isSubmitting: false,
+        onTap: () async {
+          if (job.externalApplyMethod == 'email' &&
+              job.externalApplicationEmail != null) {
+            final uri = Uri(
+              scheme: 'mailto',
+              path: job.externalApplicationEmail!,
+              queryParameters: {'subject': 'Application: ${job.title}'},
+            );
+            if (!await launchUrl(uri)) {
+              if (context.mounted) {
+                AppToast.error(context, 'Could not open your email app.');
+              }
+            }
+            return;
+          }
+          final url = job.externalApplicationUrl;
+          if (url == null || !await launchUrl(Uri.parse(url),
+              mode: LaunchMode.externalApplication)) {
+            if (context.mounted) AppToast.error(context, 'Could not open the application page.');
+          }
+        },
+      );
+    }
     if (job.status != JobBackendStatus.published) {
       return const Text('Not accepting applications',
           style: TextStyle(fontSize: 11.5, color: BrandColors.muted));
