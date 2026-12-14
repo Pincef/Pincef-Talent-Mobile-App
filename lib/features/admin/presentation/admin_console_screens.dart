@@ -584,11 +584,21 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
   Widget build(BuildContext context) {
     final query = (page: _page, search: _search.text.trim());
     final jobs = ref.watch(adminJobsProvider(query));
+    final externalJobs = ref.watch(adminExternalJobsProvider(query));
     final linkedIn = ref.watch(adminCompanyLinkedInStatusProvider);
     return _AdminPage(
       title: 'All jobs',
       subtitle: 'Review job postings across the platform.',
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton.icon(
+            onPressed: _createExternalJob,
+            icon: const Icon(Icons.add),
+            label: const Text('Add external listing'),
+          ),
+        ),
+        const SizedBox(height: 12),
         _LinkedInConnectionCard(
           status: linkedIn,
           onConnect: _connectCompanyLinkedIn,
@@ -638,6 +648,31 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
                         ? () => setState(() => _page++)
                         : null,
                   ),
+                ]),
+        ),
+        const SizedBox(height: 24),
+        const Text('External application listings', style: TextStyle(
+          color: BrandColors.navy, fontSize: 17, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 9),
+        externalJobs.when(
+          loading: () => const _LoadingState(),
+          error: (error, _) => _ErrorState(
+            message: _friendlyError(error),
+            onRetry: () => ref.invalidate(adminExternalJobsProvider(query))),
+          data: (result) => result.items.isEmpty
+              ? const _EmptyState(title: 'No external listings',
+                  message: 'Create a listing that sends applicants to an employer website or email.')
+              : Column(children: [
+                  for (final listing in result.items)
+                    _ExternalJobAdminCard(
+                      job: listing,
+                      onClose: () => _setExternalJobStatus(listing, 'closed'),
+                      onDelete: () => _deleteExternalJob(listing)),
+                  _PageControls(
+                    page: result.page,
+                    totalPages: result.totalPages,
+                    onPrevious: result.page > 1 ? () => setState(() => _page--) : null,
+                    onNext: result.page < result.totalPages ? () => setState(() => _page++) : null),
                 ]),
         ),
       ]),
@@ -699,6 +734,137 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
       if (mounted) setState(() => _publishingJobIds.remove(job.id));
     }
   }
+
+  Future<void> _createExternalJob() async {
+    final title = TextEditingController();
+    final company = TextEditingController();
+    final location = TextEditingController();
+    final description = TextEditingController();
+    final destination = TextEditingController();
+    var method = 'website';
+    var employment = 'full_time';
+    final formKey = GlobalKey<FormState>();
+    final payload = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Create external job listing'),
+          content: SizedBox(width: 520, child: SingleChildScrollView(child: Form(
+            key: formKey,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              _ExternalField(title, 'Job title'),
+              _ExternalField(company, 'Employer / company'),
+              _ExternalField(location, 'Location'),
+              DropdownButtonFormField<String>(
+                value: employment,
+                decoration: const InputDecoration(labelText: 'Employment type'),
+                items: const [
+                  DropdownMenuItem(value: 'full_time', child: Text('Full-time')),
+                  DropdownMenuItem(value: 'part_time', child: Text('Part-time')),
+                  DropdownMenuItem(value: 'contract', child: Text('Contract')),
+                  DropdownMenuItem(value: 'internship', child: Text('Internship')),
+                ], onChanged: (value) => setDialogState(() => employment = value ?? 'full_time')),
+              _ExternalField(description, 'Job description', maxLines: 5),
+              DropdownButtonFormField<String>(
+                value: method,
+                decoration: const InputDecoration(labelText: 'Application method'),
+                items: const [
+                  DropdownMenuItem(value: 'website', child: Text('Employer website')),
+                  DropdownMenuItem(value: 'email', child: Text('Email')),
+                ], onChanged: (value) => setDialogState(() => method = value ?? 'website')),
+              _ExternalField(destination, method == 'website' ? 'HTTPS application URL' : 'Application email'),
+            ]),
+          ))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            FilledButton(onPressed: () {
+              if (!(formKey.currentState?.validate() ?? false)) return;
+              Navigator.pop(dialogContext, {
+                'title': title.text.trim(), 'companyName': company.text.trim(),
+                'location': location.text.trim(), 'description': description.text.trim(),
+                'employmentType': employment, 'applicationMethod': method,
+                if (method == 'website') 'applicationUrl': destination.text.trim(),
+                if (method == 'email') 'applicationEmail': destination.text.trim(),
+                'status': 'published',
+              });
+            }, child: const Text('Publish listing')),
+          ],
+        ),
+      ),
+    );
+    for (final controller in [title, company, location, description, destination]) { controller.dispose(); }
+    if (payload == null) return;
+    try {
+      await ref.read(adminRepositoryProvider).createExternalJob(payload);
+      ref.invalidate(adminExternalJobsProvider((page: _page, search: _search.text.trim())));
+      if (mounted) AppToast.success(context, 'External listing published.');
+    } catch (error) { if (mounted) AppToast.error(context, _friendlyError(error)); }
+  }
+
+  Future<void> _setExternalJobStatus(AdminJobRecord job, String status) async {
+    try {
+      await ref.read(adminRepositoryProvider).updateExternalJob(job.id, {'status': status});
+      ref.invalidate(adminExternalJobsProvider((page: _page, search: _search.text.trim())));
+      if (mounted) AppToast.success(context, 'Listing closed.');
+    } catch (error) { if (mounted) AppToast.error(context, _friendlyError(error)); }
+  }
+
+  Future<void> _deleteExternalJob(AdminJobRecord job) async {
+    final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Remove listing?'),
+      content: Text('“${job.title}” will no longer be visible to candidates.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
+      ],
+    ));
+    if (confirmed != true) return;
+    try {
+      await ref.read(adminRepositoryProvider).deleteExternalJob(job.id);
+      ref.invalidate(adminExternalJobsProvider((page: _page, search: _search.text.trim())));
+      if (mounted) AppToast.success(context, 'Listing removed.');
+    } catch (error) { if (mounted) AppToast.error(context, _friendlyError(error)); }
+  }
+}
+
+class _ExternalField extends StatelessWidget {
+  const _ExternalField(this.controller, this.label, {this.maxLines = 1, this.isRequired = true});
+  final TextEditingController controller;
+  final String label;
+  final int maxLines;
+  final bool isRequired;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: TextFormField(
+      controller: controller,
+      minLines: maxLines == 1 ? 1 : maxLines,
+      maxLines: maxLines,
+      decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+      validator: (value) => isRequired && (value == null || value.trim().isEmpty) ? 'Required' : null,
+    ),
+  );
+}
+
+class _ExternalJobAdminCard extends StatelessWidget {
+  const _ExternalJobAdminCard({required this.job, required this.onClose, required this.onDelete});
+  final AdminJobRecord job;
+  final VoidCallback onClose;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) => _RecordCard(
+    title: job.title,
+    subtitle: '${job.companyName} · ${job.location}',
+    leading: Icons.open_in_new,
+    trailing: _StatusPill(text: job.status),
+    footer: Row(children: [
+      const Expanded(child: Text('Applications are handled by the employer.', style: TextStyle(fontSize: 12, color: BrandColors.muted))),
+      if (job.status == 'published') TextButton(onPressed: onClose, child: const Text('Close listing')),
+      IconButton(tooltip: 'Remove listing', onPressed: onDelete, icon: const Icon(Icons.delete_outline)),
+    ]),
+  );
 }
 
 class AdminTicketsScreen extends ConsumerStatefulWidget {
@@ -1448,6 +1614,7 @@ class _StatusPill extends StatelessWidget {
       ),
     );
   }
+
 }
 
 class _LoadingState extends StatelessWidget {
