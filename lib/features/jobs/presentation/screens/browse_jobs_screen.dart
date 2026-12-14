@@ -365,17 +365,18 @@ class _JobListingCard extends StatelessWidget {
                               fontWeight: FontWeight.w700,
                               color: BrandColors.navy)),
                       const Spacer(),
-                      IconButton(
-                        onPressed: () => onToggleSaved(),
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(
-                          job.isSaved ? Icons.bookmark : Icons.bookmark_border,
-                          size: 18,
-                          color: job.isSaved
-                              ? BrandColors.orange
-                              : BrandColors.muted,
+                      if (!job.isExternal)
+                        IconButton(
+                          onPressed: () => onToggleSaved(),
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            job.isSaved ? Icons.bookmark : Icons.bookmark_border,
+                            size: 18,
+                            color: job.isSaved
+                                ? BrandColors.orange
+                                : BrandColors.muted,
+                          ),
                         ),
-                      ),
                       const SizedBox(width: 4),
                       ElevatedButton(
                         onPressed: onApply,
@@ -388,9 +389,8 @@ class _JobListingCard extends StatelessWidget {
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8)),
                         ),
-                        child: const Text('Apply Now',
-                            style: TextStyle(
-                                fontSize: 11.5, fontWeight: FontWeight.w700)),
+                        child: Text(job.isExternal ? 'View & apply' : 'Apply Now',
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                       ),
                     ],
                   ),
