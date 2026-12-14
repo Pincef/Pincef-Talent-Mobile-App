@@ -50,6 +50,14 @@ final adminJobsProvider = FutureProvider.autoDispose
       ),
 );
 
+final adminExternalJobsProvider = FutureProvider.autoDispose
+    .family<AdminPaginatedResult<AdminJobRecord>, AdminJobsQuery>(
+  (ref, query) => ref.watch(adminRepositoryProvider).listExternalJobs(
+        page: query.page,
+        search: query.search,
+      ),
+);
+
 final adminTicketsProvider = FutureProvider.autoDispose
     .family<AdminPaginatedResult<AdminTicketRecord>, AdminTicketsQuery>(
   (ref, query) => ref.watch(adminRepositoryProvider).listTickets(
