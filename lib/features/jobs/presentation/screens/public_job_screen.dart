@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/theme/brand_color.dart';
 import '../../../auth/application/auth_provider.dart';
@@ -44,7 +45,35 @@ class PublicJobScreen extends ConsumerWidget {
                     )
                   : _PublicJobContent(
                       job: job,
+                      showAccountOptions: job.isExternal && user == null,
+                      onSignIn: () => context.go(Uri(
+                        path: '/login',
+                        queryParameters: {'returnTo': '/shared/jobs/$jobId'},
+                      ).toString()),
+                      onSignUp: () {
+                        ref.read(selectedRoleProvider.notifier).state = UserRole.candidate;
+                        context.go(Uri(
+                          path: '/signup',
+                          queryParameters: {'returnTo': '/shared/jobs/$jobId'},
+                        ).toString());
+                      },
                       onApply: () {
+                        if (job.isExternal) {
+                          if (job.externalApplyMethod == 'email' &&
+                              job.externalApplicationEmail != null) {
+                            launchUrl(Uri(
+                              scheme: 'mailto',
+                              path: job.externalApplicationEmail!,
+                              queryParameters: {
+                                'subject': 'Application: ${job.title}',
+                              },
+                            ));
+                          } else if (job.externalApplicationUrl != null) {
+                            launchUrl(Uri.parse(job.externalApplicationUrl!),
+                                mode: LaunchMode.externalApplication);
+                          }
+                          return;
+                        }
                         if (user?.role == UserRole.candidate) {
                           context.go('/jobs/$jobId');
                           return;
@@ -67,7 +96,11 @@ class PublicJobScreen extends ConsumerWidget {
                           },
                         ).toString());
                       },
-                      applyLabel: user == null
+                      applyLabel: job.isExternal
+                          ? job.externalApplyMethod == 'email'
+                              ? 'Apply by email'
+                              : 'Apply on employer website'
+                          : user == null
                           ? 'Click to apply'
                           : user.role == UserRole.candidate
                               ? 'Continue to apply'
@@ -113,11 +146,17 @@ class _PublicJobContent extends StatelessWidget {
     required this.job,
     required this.onApply,
     required this.applyLabel,
+    this.showAccountOptions = false,
+    this.onSignIn,
+    this.onSignUp,
   });
 
   final JobDetail job;
   final VoidCallback onApply;
   final String applyLabel;
+  final bool showAccountOptions;
+  final VoidCallback? onSignIn;
+  final VoidCallback? onSignUp;
 
   @override
   Widget build(BuildContext context) {
@@ -323,18 +362,44 @@ class _PublicJobContent extends StatelessWidget {
                             color: BrandColors.muted,
                             height: 1.7)),
                   ])),
+              if (job.isExternal) ...[
+                const SizedBox(height: 14),
+                _Card(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const _SectionTitle('How to apply'),
+                  const SizedBox(height: 10),
+                  Text(
+                    job.externalApplicationInstructions?.trim().isNotEmpty == true
+                        ? job.externalApplicationInstructions!.trim()
+                        : job.externalApplyMethod == 'email'
+                            ? 'Email your application to ${job.externalApplicationEmail ?? 'the listed address'}.'
+                            : 'Continue to the employer’s application page using the button below.',
+                    style: const TextStyle(fontSize: 14, color: BrandColors.muted, height: 1.6),
+                  ),
+                ])),
+              ],
               if (detailCards.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Wrap(spacing: 14, runSpacing: 14, children: detailCards),
               ],
               const SizedBox(height: 16),
-              Center(
-                child: TextButton.icon(
-                  onPressed: onApply,
-                  icon: const Icon(Icons.send_outlined, size: 17),
-                  label: Text(applyLabel),
-                ),
-              ),
+              Center(child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  TextButton.icon(
+                    onPressed: onApply,
+                    icon: const Icon(Icons.send_outlined, size: 17),
+                    label: Text(applyLabel),
+                  ),
+                  if (showAccountOptions) ...[
+                    const Text('or', style: TextStyle(color: BrandColors.muted, fontSize: 12)),
+                    TextButton(onPressed: onSignIn, child: const Text('Sign in')),
+                    OutlinedButton(onPressed: onSignUp, child: const Text('Create account')),
+                  ],
+                ],
+              )),
             ]),
           ),
         ),
