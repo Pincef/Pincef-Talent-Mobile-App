@@ -149,6 +149,14 @@ class AuthRepository {
     await _storage.clearTokens();
   }
 
+  Future<void> markAppTutorialComplete() async {
+    try {
+      await _dio.patch('/auth/tutorial-complete');
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
   /// Exchanges the rotating refresh token after billing changes, then reads
   /// /auth/me with the new access token so feature gates update immediately.
   Future<UserModel> refreshSession() async {
