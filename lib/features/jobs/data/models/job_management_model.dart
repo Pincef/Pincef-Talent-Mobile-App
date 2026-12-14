@@ -504,6 +504,7 @@ class JobListing {
     this.currency,
     this.matchScore,
     this.isSaved = false,
+    this.isExternal = false,
   });
 
   final String id;
@@ -537,6 +538,7 @@ class JobListing {
   /// Whether this candidate has saved the job. Loaded from their private
   /// saved-jobs endpoint; never exposed on the public job record.
   final bool isSaved;
+  final bool isExternal;
 
   JobListing copyWith({bool? isSaved}) => JobListing(
         id: id,
@@ -550,6 +552,7 @@ class JobListing {
         currency: currency,
         matchScore: matchScore,
         isSaved: isSaved ?? this.isSaved,
+        isExternal: isExternal,
       );
 
   static const _employmentTypeLabels = {
@@ -591,7 +594,7 @@ class JobListing {
     final company = json['companyId'];
     final companyName = company is Map<String, dynamic>
         ? (company['name'] as String? ?? 'Unknown company')
-        : 'Unknown company';
+        : (json['companyName'] as String? ?? 'Unknown company');
 
     return JobListing(
       id: (json['_id'] ?? json['id'] ?? '') as String,
@@ -608,6 +611,7 @@ class JobListing {
       currency: json['currency'] as String?,
       // No backend field for this yet — see the doc comment on matchScore.
       matchScore: null,
+      isExternal: json['isExternalListing'] == true,
     );
   }
 }
@@ -724,6 +728,11 @@ class JobDetail {
     this.interviewEmailCount = 10,
     this.requireCompleteCandidateProfile = false,
     this.promoteOnLinkedIn = false,
+    this.isExternal = false,
+    this.externalApplyMethod,
+    this.externalApplicationUrl,
+    this.externalApplicationEmail,
+    this.externalApplicationInstructions,
   });
 
   final String id;
@@ -760,6 +769,11 @@ class JobDetail {
   final int interviewEmailCount;
   final bool requireCompleteCandidateProfile;
   final bool promoteOnLinkedIn;
+  final bool isExternal;
+  final String? externalApplyMethod;
+  final String? externalApplicationUrl;
+  final String? externalApplicationEmail;
+  final String? externalApplicationInstructions;
 
   static const _employmentTypeLabels = {
     'full_time': 'Full-time',
@@ -826,7 +840,7 @@ class JobDetail {
     final configuredSummary = aiConfig != null && aiConfig['summary'] == true;
     final companyName = company is Map<String, dynamic>
         ? (company['name'] as String? ?? 'Unknown company')
-        : 'Unknown company';
+        : (json['companyName'] as String? ?? 'Unknown company');
 
     return JobDetail(
       id: (json['_id'] ?? json['id'] ?? '') as String,
@@ -882,6 +896,12 @@ class JobDetail {
               false
           : false,
       promoteOnLinkedIn: json['promoteOnLinkedIn'] as bool? ?? false,
+      isExternal: json['isExternalListing'] == true,
+      externalApplyMethod: json['externalApplyMethod'] as String?,
+      externalApplicationUrl: json['applicationUrl'] as String?,
+      externalApplicationEmail: json['applicationEmail'] as String?,
+      externalApplicationInstructions:
+          json['applicationInstructions'] as String?,
     );
   }
 }
