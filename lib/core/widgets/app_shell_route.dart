@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:talentbridge/features/auth/application/auth_provider.dart';
 import 'package:talentbridge/features/auth/data/models/user_model.dart';
+import 'package:talentbridge/features/onboarding/presentation/widgets/first_run_tutorial_dialog.dart';
 import 'package:talentbridge/features/admin/application/admin_provider.dart';
 import 'package:talentbridge/features/candidate_dashboard/presentation/widgets/cv_upload_modal.dart';
 import 'package:talentbridge/features/jobs/application/job_management_provider.dart';
@@ -29,6 +30,10 @@ import 'package:talentbridge/core/realtime/socket_service.dart'
     show chatSocketProvider;
 import 'app_shell.dart';
 import 'logout_success_dialog.dart';
+
+// Keeps the current tutorial step while a "Show me" destination replaces the
+// shell route (profile setup pages live outside ShellRoute).
+final tutorialResumeStepProvider = StateProvider<int>((ref) => 0);
 
 /// Called on every nav tap (top-level and sub-item, both funnel through
 /// `navigate` above) — refetches whatever data backs the destination
@@ -98,6 +103,7 @@ class _AppShellRouteState extends ConsumerState<AppShellRoute> {
   String? _manualSelectionLocation;
   int? _manualTopIndex;
   int? _manualSubIndex;
+  String? _tutorialShownForUserId;
 
   @override
   void initState() {
@@ -159,6 +165,35 @@ class _AppShellRouteState extends ConsumerState<AppShellRoute> {
     final (topIndex, subIndex) =
         manualSelection ?? _resolveIndex(navItems, location);
 
+    if (routePath == '/dashboard' &&
+        user != null &&
+        user.role != UserRole.admin &&
+        !user.hasCompletedAppTutorial &&
+        _tutorialShownForUserId != user.id) {
+      _tutorialShownForUserId = user.id;
+      final tutorialRole = user.role;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => FirstRunTutorialDialog(
+            role: tutorialRole,
+            initialStep: ref.read(tutorialResumeStepProvider),
+            onComplete: () async {
+              await ref.read(authProvider.notifier).completeAppTutorial();
+              ref.read(tutorialResumeStepProvider.notifier).state = 0;
+            },
+            onVisitPage: (route, stepIndex) {
+              ref.read(tutorialResumeStepProvider.notifier).state = stepIndex;
+              _tutorialShownForUserId = null;
+              context.go(route);
+            },
+          ),
+        );
+      });
+    }
+
     void navigate(String? route) {
       if (route == null) return; // no screen wired up for this item yet
       _invalidateDataFor(ref, route);
@@ -209,6 +244,8 @@ class _AppShellRouteState extends ConsumerState<AppShellRoute> {
           : null,
       onLogout: () async {
         await ref.read(authProvider.notifier).logout();
+        ref.read(tutorialResumeStepProvider.notifier).state = 0;
+        _tutorialShownForUserId = null;
         // Belt-and-suspenders alongside the autoDispose fix on the
         // messaging providers: if this app's route shell keeps Messages
         // (or Candidates) mounted in the background rather than fully
