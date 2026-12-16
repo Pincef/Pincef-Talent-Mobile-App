@@ -17,11 +17,15 @@ class AdminOverviewScreen extends ConsumerWidget {
     final overview = ref.watch(adminOverviewProvider);
     return _AdminPage(
       title: 'Admin overview',
-      subtitle: 'Platform activity, account access, and billing health.',
+      subtitle:
+          'Platform activity, account access, and billing health.',
       child: LayoutBuilder(builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 760;
-        final cardWidth =
-            wide ? (constraints.maxWidth - 16) / 2 : constraints.maxWidth;
+        final columns = constraints.maxWidth >= 920
+            ? 3
+            : constraints.maxWidth >= 560
+                ? 2
+                : 1;
+        final cardWidth = (constraints.maxWidth - 16 * (columns - 1)) / columns;
         final cards = [
           _AdminActionCard(
             icon: Icons.people_outline,
@@ -42,46 +46,171 @@ class AdminOverviewScreen extends ConsumerWidget {
             onTap: () => context.go('/admin/subscriptions'),
           ),
         ];
-        return Wrap(
-          spacing: 16,
-          runSpacing: 16,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (overview.hasValue) ...[
-              _AdminMetricCard(
-                  label: 'Users',
-                  value: '${overview.value!.users}',
-                  detail:
-                      '${overview.value!.recruiters} recruiters · ${overview.value!.candidates} candidates',
-                  width: cardWidth),
-              _AdminMetricCard(
-                  label: 'Jobs',
-                  value: '${overview.value!.jobs}',
-                  detail: '${overview.value!.activeJobs} currently published',
-                  width: cardWidth),
-              _AdminMetricCard(
-                  label: 'Applications',
-                  value: '${overview.value!.applications}',
-                  detail: '${overview.value!.companies} companies',
-                  width: cardWidth),
-              _AdminMetricCard(
-                  label: 'Active subscriptions',
-                  value: '${overview.value!.activeSubscriptions}',
-                  detail:
-                      '${overview.value!.upcomingRenewals} renewals in 30 days',
-                  width: cardWidth),
-              _AdminMetricCard(
-                  label: 'Past due',
-                  value: '${overview.value!.pastDueSubscriptions}',
-                  detail:
-                      '${overview.value!.plans} active plans · ${overview.value!.webhookEvents} webhook events processed',
-                  width: cardWidth),
-            ] else if (overview.hasError)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(26),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF101C42), Color(0xFF2B3D6A)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x24101C42),
+                    blurRadius: 22,
+                    offset: Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: LayoutBuilder(builder: (context, panelConstraints) {
+                final compact = panelConstraints.maxWidth < 560;
+                final intro = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .1),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.shield_moon_outlined,
+                            color: Color(0xFFFFB36F), size: 15),
+                        SizedBox(width: 7),
+                        Text('ADMIN CONTROL CENTER',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: .8)),
+                      ]),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Everything your platform needs,\nin one place.',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: compact ? 23 : 29,
+                        height: 1.2,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 9),
+                    const Text(
+                      'Keep an eye on hiring activity, accounts, and subscriptions.',
+                      style: TextStyle(
+                          color: Color(0xFFD4DCEE), fontSize: 13, height: 1.5),
+                    ),
+                  ],
+                );
+                final stats = Wrap(spacing: 10, runSpacing: 10, children: [
+                  _AdminWelcomeStat(
+                      label: 'Platform users',
+                      value: overview.isLoading
+                          ? '…'
+                          : overview.valueOrNull == null
+                              ? '—'
+                              : '${overview.valueOrNull!.users}',
+                      icon: Icons.groups_rounded),
+                  _AdminWelcomeStat(
+                      label: 'Live jobs',
+                      value: overview.isLoading
+                          ? '…'
+                          : overview.valueOrNull == null
+                              ? '—'
+                              : '${overview.valueOrNull!.activeJobs}',
+                      icon: Icons.bolt_rounded),
+                ]);
+                return compact
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [intro, const SizedBox(height: 22), stats],
+                      )
+                    : Row(children: [
+                        Expanded(child: intro),
+                        const SizedBox(width: 20),
+                        stats,
+                      ]);
+              }),
+            ),
+            const SizedBox(height: 24),
+            const _AdminSectionHeading(
+                title: 'Platform snapshot',
+                subtitle: 'Key activity and account health'),
+            const SizedBox(height: 12),
+            if (overview.hasValue)
+              Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                children: [
+                  _AdminMetricCard(
+                      label: 'Total users',
+                      value: '${overview.value!.users}',
+                      detail:
+                          '${overview.value!.recruiters} recruiters · ${overview.value!.candidates} candidates',
+                      icon: Icons.groups_2_rounded,
+                      accent: const Color(0xFF625BCE),
+                      width: cardWidth),
+                  _AdminMetricCard(
+                      label: 'Job listings',
+                      value: '${overview.value!.jobs}',
+                      detail: '${overview.value!.activeJobs} currently published',
+                      icon: Icons.work_history_rounded,
+                      accent: BrandColors.orange,
+                      width: cardWidth),
+                  _AdminMetricCard(
+                      label: 'Applications',
+                      value: '${overview.value!.applications}',
+                      detail: '${overview.value!.companies} companies',
+                      icon: Icons.assignment_turned_in_rounded,
+                      accent: const Color(0xFF239B78),
+                      width: cardWidth),
+                  _AdminMetricCard(
+                      label: 'Active subscriptions',
+                      value: '${overview.value!.activeSubscriptions}',
+                      detail:
+                          '${overview.value!.upcomingRenewals} renewals in 30 days',
+                      icon: Icons.credit_card_rounded,
+                      accent: const Color(0xFF3478C9),
+                      width: cardWidth),
+                  _AdminMetricCard(
+                      label: 'Past due',
+                      value: '${overview.value!.pastDueSubscriptions}',
+                      detail:
+                          '${overview.value!.plans} active plans · ${overview.value!.webhookEvents} webhook events processed',
+                      icon: Icons.warning_amber_rounded,
+                      accent: const Color(0xFFC95950),
+                      width: cardWidth),
+                ],
+              )
+            else if (overview.hasError)
               SizedBox(
-                  width: constraints.maxWidth,
-                  child: _ErrorState(
-                      message: _friendlyError(overview.error!),
-                      onRetry: () => ref.invalidate(adminOverviewProvider))),
-            for (final card in cards) SizedBox(width: cardWidth, child: card),
+                width: constraints.maxWidth,
+                child: _ErrorState(
+                    message: _friendlyError(overview.error!),
+                    onRetry: () => ref.invalidate(adminOverviewProvider)),
+              )
+            else
+              const _LoadingState(),
+            const SizedBox(height: 28),
+            const _AdminSectionHeading(
+                title: 'Admin tools',
+                subtitle: 'Jump straight to the areas you manage most'),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 16,
+              runSpacing: 16,
+              children: [
+                for (final card in cards)
+                  SizedBox(width: cardWidth, child: card),
+              ],
+            ),
           ],
         );
       }),
@@ -94,18 +223,37 @@ class _AdminMetricCard extends StatelessWidget {
       {required this.label,
       required this.value,
       required this.detail,
+      required this.icon,
+      required this.accent,
       required this.width});
   final String label, value, detail;
+  final IconData icon;
+  final Color accent;
   final double width;
   @override
   Widget build(BuildContext context) => Container(
         width: width,
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(19),
         decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: const Color(0xFFE4E9F0))),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE8EBF1)),
+            boxShadow: const [
+              BoxShadow(
+                  color: Color(0x0B19284B),
+                  blurRadius: 18,
+                  offset: Offset(0, 7)),
+            ]),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+                color: accent.withValues(alpha: .1),
+                borderRadius: BorderRadius.circular(13)),
+            child: Icon(icon, color: accent, size: 21),
+          ),
+          const SizedBox(height: 16),
           Text(label,
               style: const TextStyle(
                   color: BrandColors.muted,
@@ -115,12 +263,70 @@ class _AdminMetricCard extends StatelessWidget {
           Text(value,
               style: const TextStyle(
                   color: BrandColors.navy,
-                  fontSize: 26,
+                  fontSize: 29,
+                  height: 1.1,
                   fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           Text(detail,
-              style: const TextStyle(color: BrandColors.muted, fontSize: 11)),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  color: BrandColors.muted, fontSize: 11, height: 1.4)),
         ]),
+      );
+}
+
+class _AdminWelcomeStat extends StatelessWidget {
+  const _AdminWelcomeStat(
+      {required this.label, required this.value, required this.icon});
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 142,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .09),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: Colors.white.withValues(alpha: .13)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, color: const Color(0xFFFFB36F), size: 20),
+          const SizedBox(height: 13),
+          Text(value,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 25,
+                  fontWeight: FontWeight.w800)),
+          const SizedBox(height: 2),
+          Text(label,
+              style: const TextStyle(color: Color(0xFFD4DCEE), fontSize: 11)),
+        ]),
+      );
+}
+
+class _AdminSectionHeading extends StatelessWidget {
+  const _AdminSectionHeading({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              style: const TextStyle(
+                  color: BrandColors.navy,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800)),
+          const SizedBox(height: 3),
+          Text(subtitle,
+              style: const TextStyle(color: BrandColors.muted, fontSize: 12)),
+        ],
       );
 }
 
@@ -140,18 +346,35 @@ class _AdminAiUsageScreenState extends ConsumerState<AdminAiUsageScreen> {
       title: 'Automation usage',
       subtitle: 'See which automated workflows and models are consuming tokens.',
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: DropdownButton<int>(
-            value: _days,
-            onChanged: (value) =>
-                value == null ? null : setState(() => _days = value),
-            items: const [7, 30, 90]
-                .map((days) => DropdownMenuItem(
-                    value: days, child: Text('Last $days days')))
-                .toList(),
-          ),
+        Row(
+          children: [
+            const Expanded(
+              child: _AdminSectionHeading(
+                  title: 'AI activity',
+                  subtitle: 'Token use, requests, and model health'),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: const Color(0xFFE8EBF1)),
+              ),
+              child: DropdownButton<int>(
+                value: _days,
+                underline: const SizedBox.shrink(),
+                borderRadius: BorderRadius.circular(14),
+                onChanged: (value) =>
+                    value == null ? null : setState(() => _days = value),
+                items: const [7, 30, 90]
+                    .map((days) => DropdownMenuItem(
+                        value: days, child: Text('Last $days days')))
+                    .toList(),
+              ),
+            ),
+          ],
         ),
+        const SizedBox(height: 16),
         usage.when(
           loading: () => const _LoadingState(),
           error: (error, _) => _ErrorState(
@@ -193,22 +416,30 @@ class _AiUsageContent extends StatelessWidget {
                 label: 'Total tokens',
                 value: _count(totals['totalTokens']),
                 detail: 'prompt + completion',
+                icon: Icons.token_rounded,
+                accent: const Color(0xFF625BCE),
                 width: tileWidth),
             _AiUsageMetric(
                 label: 'Prompt tokens',
                 value: _count(totals['promptTokens']),
                 detail: 'input to Groq',
+                icon: Icons.input_rounded,
+                accent: const Color(0xFF3478C9),
                 width: tileWidth),
             _AiUsageMetric(
                 label: 'Completion tokens',
                 value: _count(totals['completionTokens']),
                 detail: 'generated output',
+                icon: Icons.auto_awesome_rounded,
+                accent: BrandColors.orange,
                 width: tileWidth),
             _AiUsageMetric(
                 label: 'Requests / quota errors',
                 value:
                     '${_count(totals['requests'])} / ${_count(totals['quotaErrors'])}',
                 detail: '${_count(totals['errors'])} failed attempts total',
+                icon: Icons.sync_alt_rounded,
+                accent: const Color(0xFF239B78),
                 width: tileWidth),
           ]),
           const SizedBox(height: 22),
@@ -259,27 +490,39 @@ class _AiUsageContent extends StatelessWidget {
           List<Map<String, dynamic>> rows,
           String Function(Map<String, dynamic>) titleFor,
           String Function(Map<String, dynamic>) detailFor) =>
-      Padding(
-        padding: const EdgeInsets.only(top: 18),
+      Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 18),
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE8EBF1)),
+          boxShadow: const [
+            BoxShadow(
+                color: Color(0x0819284B),
+                blurRadius: 16,
+                offset: Offset(0, 5)),
+          ],
+        ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title,
               style: const TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 15,
                   color: BrandColors.navy)),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           if (rows.isEmpty)
             const Text('No data yet.',
                 style: TextStyle(fontSize: 12, color: BrandColors.muted)),
           for (final row in rows)
             Container(
               width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 7),
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
               decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE4E9F0))),
+                  color: const Color(0xFFF7F8FC),
+                  borderRadius: BorderRadius.circular(12)),
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -305,18 +548,37 @@ class _AiUsageMetric extends StatelessWidget {
       {required this.label,
       required this.value,
       required this.detail,
+      required this.icon,
+      required this.accent,
       required this.width});
   final String label, value, detail;
+  final IconData icon;
+  final Color accent;
   final double width;
   @override
   Widget build(BuildContext context) => Container(
         width: width,
-        padding: const EdgeInsets.all(15),
+        padding: const EdgeInsets.all(17),
         decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE4E9F0))),
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: const Color(0xFFE8EBF1)),
+            boxShadow: const [
+              BoxShadow(
+                  color: Color(0x0819284B),
+                  blurRadius: 16,
+                  offset: Offset(0, 5)),
+            ]),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+                color: accent.withValues(alpha: .1),
+                borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, color: accent, size: 19),
+          ),
+          const SizedBox(height: 13),
           Text(label,
               style: const TextStyle(
                   fontSize: 11,
@@ -327,7 +589,7 @@ class _AiUsageMetric extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                  fontSize: 22,
+                  fontSize: 24,
                   fontWeight: FontWeight.w800,
                   color: BrandColors.navy)),
           const SizedBox(height: 3),
@@ -366,20 +628,7 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
         TextField(
           controller: _search,
           onChanged: (_) => setState(() => _page = 1),
-          decoration: InputDecoration(
-            hintText: 'Search name, email, or role',
-            prefixIcon: const Icon(Icons.search),
-            filled: true,
-            fillColor: Colors.white,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFE4E9F0)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFFE4E9F0)),
-            ),
-          ),
+          decoration: _adminSearchDecoration('Search name, email, or role'),
         ),
         const SizedBox(height: 16),
         users.when(
@@ -486,25 +735,39 @@ class AdminSubscriptionsScreen extends ConsumerWidget {
     return _AdminPage(
       title: 'Subscriptions',
       subtitle: 'View account plans and subscription status.',
-      child: subscriptions.when(
-        loading: () => const _LoadingState(),
-        error: (error, _) => _ErrorState(
-          message: _friendlyError(error),
-          onRetry: () => ref.invalidate(adminSubscriptionsProvider),
-        ),
-        data: (records) => Column(children: [
-          if (billingHealth.hasValue)
-            _BillingHealthStrip(summary: billingHealth.value!),
-          if (records.isEmpty)
-            const _EmptyState(
-              title: 'No subscriptions found',
-              message:
-                  'Subscription records will appear here when a company or recruiter subscribes.',
-            )
-          else
-            for (final record in records)
-              _SubscriptionCard(subscription: record),
-        ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _AdminSectionHeading(
+              title: 'Billing health',
+              subtitle: 'A quick read on renewals and payment activity'),
+          const SizedBox(height: 12),
+          subscriptions.when(
+            loading: () => const _LoadingState(),
+            error: (error, _) => _ErrorState(
+              message: _friendlyError(error),
+              onRetry: () => ref.invalidate(adminSubscriptionsProvider),
+            ),
+            data: (records) => Column(children: [
+              if (billingHealth.hasValue)
+                _BillingHealthStrip(summary: billingHealth.value!),
+              if (billingHealth.hasError)
+                _ErrorState(
+                  message: _friendlyError(billingHealth.error!),
+                  onRetry: () => ref.invalidate(adminBillingHealthProvider),
+                ),
+              if (records.isEmpty)
+                const _EmptyState(
+                  title: 'No subscriptions found',
+                  message:
+                      'Subscription records will appear here when a company or recruiter subscribes.',
+                )
+              else
+                for (final record in records)
+                  _SubscriptionCard(subscription: record),
+            ]),
+          ),
+        ],
       ),
     );
   }
@@ -517,45 +780,75 @@ class _BillingHealthStrip extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
         child: LayoutBuilder(builder: (context, constraints) {
-          final width = constraints.maxWidth >= 760
-              ? (constraints.maxWidth - 24) / 4
-              : (constraints.maxWidth - 12) / 2;
-          final cards = <(String, int, String)>[
-            ('Active', summary.active, 'subscriptions'),
-            ('Past due', summary.pastDue, 'need attention'),
-            ('Upcoming', summary.renewalsNext30Days, 'renewals in 30 days'),
+          const gap = 12.0;
+          final columns = constraints.maxWidth >= 900
+              ? 4
+              : constraints.maxWidth >= 560
+                  ? 2
+                  : 1;
+          final width =
+              (constraints.maxWidth - gap * (columns - 1)) / columns;
+          final cards = <(String, int, String, IconData, Color)>[
+            ('Active', summary.active, 'subscriptions', Icons.check_circle_rounded,
+                const Color(0xFF239B78)),
+            ('Past due', summary.pastDue, 'need attention', Icons.warning_rounded,
+                const Color(0xFFC95950)),
+            ('Upcoming', summary.renewalsNext30Days, 'renewals in 30 days',
+                Icons.event_available_rounded, const Color(0xFF3478C9)),
             (
               'Payment setup',
               summary.planCount,
-              '${summary.processedWebhooks} webhook events processed'
+              '${summary.processedWebhooks} webhook events processed',
+              Icons.receipt_long_rounded,
+              const Color(0xFF625BCE),
             ),
           ];
-          return Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final (label, value, detail) in cards)
+          return Wrap(spacing: gap, runSpacing: gap, children: [
+            for (final (label, value, detail, icon, accent) in cards)
               Container(
                   width: width,
-                  padding: const EdgeInsets.all(13),
+                  padding: const EdgeInsets.all(17),
                   decoration: BoxDecoration(
                       color: Colors.white,
-                      border: Border.all(color: const Color(0xFFE4E9F0)),
-                      borderRadius: BorderRadius.circular(12)),
+                      border: Border.all(color: const Color(0xFFE8EBF1)),
+                      borderRadius: BorderRadius.circular(17),
+                      boxShadow: const [
+                        BoxShadow(
+                            color: Color(0x0819284B),
+                            blurRadius: 16,
+                            offset: Offset(0, 5)),
+                      ]),
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: .1),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(icon, color: accent, size: 19),
+                        ),
+                        const SizedBox(height: 12),
                         Text(label,
                             style: const TextStyle(
-                                fontSize: 11, color: BrandColors.muted)),
-                        const SizedBox(height: 5),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: BrandColors.muted)),
+                        const SizedBox(height: 4),
                         Text('$value',
                             style: const TextStyle(
-                                fontSize: 22,
+                                fontSize: 25,
                                 fontWeight: FontWeight.w800,
                                 color: BrandColors.navy)),
                         Text(detail,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                                fontSize: 10, color: BrandColors.muted)),
+                                fontSize: 11,
+                                height: 1.35,
+                                color: BrandColors.muted)),
                       ])),
           ]);
         }),
@@ -590,15 +883,29 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
       title: 'All jobs',
       subtitle: 'Review job postings across the platform.',
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: FilledButton.icon(
-            onPressed: _createExternalJob,
-            icon: const Icon(Icons.add),
-            label: const Text('Add external listing'),
-          ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final heading = const _AdminSectionHeading(
+                title: 'Platform listings',
+                subtitle: 'Jobs published by recruiters across TalentBridge');
+            final action = FilledButton.icon(
+              onPressed: _createExternalJob,
+              icon: const Icon(Icons.add),
+              label: const Text('Add listing'),
+            );
+            if (constraints.maxWidth < 520) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [heading, const SizedBox(height: 10), action],
+              );
+            }
+            return Row(children: [
+              Expanded(child: heading),
+              action,
+            ]);
+          },
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         _LinkedInConnectionCard(
           status: linkedIn,
           onConnect: _connectCompanyLinkedIn,
@@ -651,9 +958,10 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
                 ]),
         ),
         const SizedBox(height: 24),
-        const Text('External application listings', style: TextStyle(
-          color: BrandColors.navy, fontSize: 17, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 9),
+        const _AdminSectionHeading(
+            title: 'External listings',
+            subtitle: 'Listings that send applicants to the employer'),
+        const SizedBox(height: 12),
         externalJobs.when(
           loading: () => const _LoadingState(),
           error: (error, _) => _ErrorState(
@@ -735,71 +1043,8 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
     }
   }
 
-  Future<void> _createExternalJob() async {
-    final title = TextEditingController();
-    final company = TextEditingController();
-    final location = TextEditingController();
-    final description = TextEditingController();
-    final destination = TextEditingController();
-    var method = 'website';
-    var employment = 'full_time';
-    final formKey = GlobalKey<FormState>();
-    final payload = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Create external job listing'),
-          content: SizedBox(width: 520, child: SingleChildScrollView(child: Form(
-            key: formKey,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              _ExternalField(title, 'Job title'),
-              _ExternalField(company, 'Employer / company'),
-              _ExternalField(location, 'Location'),
-              DropdownButtonFormField<String>(
-                value: employment,
-                decoration: const InputDecoration(labelText: 'Employment type'),
-                items: const [
-                  DropdownMenuItem(value: 'full_time', child: Text('Full-time')),
-                  DropdownMenuItem(value: 'part_time', child: Text('Part-time')),
-                  DropdownMenuItem(value: 'contract', child: Text('Contract')),
-                  DropdownMenuItem(value: 'internship', child: Text('Internship')),
-                ], onChanged: (value) => setDialogState(() => employment = value ?? 'full_time')),
-              _ExternalField(description, 'Job description', maxLines: 5),
-              DropdownButtonFormField<String>(
-                value: method,
-                decoration: const InputDecoration(labelText: 'Application method'),
-                items: const [
-                  DropdownMenuItem(value: 'website', child: Text('Employer website')),
-                  DropdownMenuItem(value: 'email', child: Text('Email')),
-                ], onChanged: (value) => setDialogState(() => method = value ?? 'website')),
-              _ExternalField(destination, method == 'website' ? 'HTTPS application URL' : 'Application email'),
-            ]),
-          ))),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-            FilledButton(onPressed: () {
-              if (!(formKey.currentState?.validate() ?? false)) return;
-              Navigator.pop(dialogContext, {
-                'title': title.text.trim(), 'companyName': company.text.trim(),
-                'location': location.text.trim(), 'description': description.text.trim(),
-                'employmentType': employment, 'applicationMethod': method,
-                if (method == 'website') 'applicationUrl': destination.text.trim(),
-                if (method == 'email') 'applicationEmail': destination.text.trim(),
-                'status': 'published',
-              });
-            }, child: const Text('Publish listing')),
-          ],
-        ),
-      ),
-    );
-    for (final controller in [title, company, location, description, destination]) { controller.dispose(); }
-    if (payload == null) return;
-    try {
-      await ref.read(adminRepositoryProvider).createExternalJob(payload);
-      ref.invalidate(adminExternalJobsProvider((page: _page, search: _search.text.trim())));
-      if (mounted) AppToast.success(context, 'External listing published.');
-    } catch (error) { if (mounted) AppToast.error(context, _friendlyError(error)); }
-  }
+  Future<void> _createExternalJob() =>
+      showCreateExternalListingDialog(context, ref);
 
   Future<void> _setExternalJobStatus(AdminJobRecord job, String status) async {
     try {
@@ -845,6 +1090,113 @@ class _ExternalField extends StatelessWidget {
       validator: (value) => isRequired && (value == null || value.trim().isEmpty) ? 'Required' : null,
     ),
   );
+}
+
+/// Shared admin action used by the Jobs page and the shell's primary button.
+Future<void> showCreateExternalListingDialog(
+    BuildContext context, WidgetRef ref) async {
+  final title = TextEditingController();
+  final company = TextEditingController();
+  final location = TextEditingController();
+  final description = TextEditingController();
+  final destination = TextEditingController();
+  var method = 'website';
+  var employment = 'full_time';
+  final formKey = GlobalKey<FormState>();
+  final payload = await showDialog<Map<String, dynamic>>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setDialogState) => AlertDialog(
+        title: const Text('Create external job listing'),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                _ExternalField(title, 'Job title'),
+                _ExternalField(company, 'Employer / company'),
+                _ExternalField(location, 'Location'),
+                DropdownButtonFormField<String>(
+                  value: employment,
+                  decoration:
+                      const InputDecoration(labelText: 'Employment type'),
+                  items: const [
+                    DropdownMenuItem(
+                        value: 'full_time', child: Text('Full-time')),
+                    DropdownMenuItem(
+                        value: 'part_time', child: Text('Part-time')),
+                    DropdownMenuItem(
+                        value: 'contract', child: Text('Contract')),
+                    DropdownMenuItem(
+                        value: 'internship', child: Text('Internship')),
+                  ],
+                  onChanged: (value) => setDialogState(
+                      () => employment = value ?? 'full_time'),
+                ),
+                _ExternalField(description, 'Job description', maxLines: 5),
+                DropdownButtonFormField<String>(
+                  value: method,
+                  decoration:
+                      const InputDecoration(labelText: 'Application method'),
+                  items: const [
+                    DropdownMenuItem(
+                        value: 'website', child: Text('Employer website')),
+                    DropdownMenuItem(value: 'email', child: Text('Email')),
+                  ],
+                  onChanged: (value) => setDialogState(
+                      () => method = value ?? 'website'),
+                ),
+                _ExternalField(
+                  destination,
+                  method == 'website'
+                      ? 'HTTPS application URL'
+                      : 'Application email',
+                ),
+              ]),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              if (!(formKey.currentState?.validate() ?? false)) return;
+              Navigator.pop(dialogContext, {
+                'title': title.text.trim(),
+                'companyName': company.text.trim(),
+                'location': location.text.trim(),
+                'description': description.text.trim(),
+                'employmentType': employment,
+                'applicationMethod': method,
+                if (method == 'website')
+                  'applicationUrl': destination.text.trim(),
+                if (method == 'email')
+                  'applicationEmail': destination.text.trim(),
+                'status': 'published',
+              });
+            },
+            child: const Text('Publish listing'),
+          ),
+        ],
+      ),
+    ),
+  );
+  for (final controller in [title, company, location, description, destination]) {
+    controller.dispose();
+  }
+  if (payload == null) return;
+  try {
+    await ref.read(adminRepositoryProvider).createExternalJob(payload);
+    ref.invalidate(adminExternalJobsProvider);
+    if (context.mounted) {
+      AppToast.success(context, 'External listing published.');
+    }
+  } catch (error) {
+    if (context.mounted) AppToast.error(context, _friendlyError(error));
+  }
 }
 
 class _ExternalJobAdminCard extends StatelessWidget {
@@ -893,20 +1245,40 @@ class _AdminTicketsScreenState extends ConsumerState<AdminTicketsScreen> {
       title: 'Tickets & complaints',
       subtitle: 'Review user reports, respond, and track resolution.',
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final (label, value) in _filters)
-              ChoiceChip(
-                label: Text(label),
-                selected: _status == value,
-                onSelected: (_) => setState(() {
-                  _status = value;
-                  _page = 1;
-                }),
-              ),
-          ],
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE8EBF1)),
+          ),
+          child: Wrap(
+            spacing: 9,
+            runSpacing: 8,
+            children: [
+              for (final (label, value) in _filters)
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _status == value,
+                  showCheckmark: false,
+                  selectedColor: BrandColors.navy,
+                  labelStyle: TextStyle(
+                    color: _status == value ? Colors.white : BrandColors.navy,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                  side: BorderSide(
+                      color: _status == value
+                          ? BrandColors.navy
+                          : const Color(0xFFE8EBF1)),
+                  onSelected: (_) => setState(() {
+                    _status = value;
+                    _page = 1;
+                  }),
+                ),
+            ],
+          ),
         ),
         const SizedBox(height: 14),
         tickets.when(
@@ -1332,12 +1704,16 @@ InputDecoration _adminSearchDecoration(String hint) => InputDecoration(
       filled: true,
       fillColor: Colors.white,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE4E9F0)),
+        borderRadius: BorderRadius.circular(15),
+        borderSide: const BorderSide(color: Color(0xFFE8EBF1)),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE4E9F0)),
+        borderRadius: BorderRadius.circular(15),
+        borderSide: const BorderSide(color: Color(0xFFE8EBF1)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(15),
+        borderSide: const BorderSide(color: BrandColors.orange, width: 1.6),
       ),
     );
 
@@ -1354,7 +1730,7 @@ class _AdminPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        color: const Color(0xFFF5F7FB),
+        color: const Color(0xFFF3F5FA),
         child: LayoutBuilder(builder: (context, constraints) {
           final horizontal = constraints.maxWidth > 850 ? 30.0 : 16.0;
           return SingleChildScrollView(
@@ -1365,17 +1741,69 @@ class _AdminPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title,
-                        style: const TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w800,
-                          color: BrandColors.navy,
-                        )),
-                    const SizedBox(height: 5),
-                    Text(subtitle,
-                        style: const TextStyle(
-                            fontSize: 14, color: BrandColors.muted)),
-                    const SizedBox(height: 16),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          margin: const EdgeInsets.only(top: 3, right: 14),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [BrandColors.orange, Color(0xFFFFA85C)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(15),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x24F5821F),
+                                blurRadius: 12,
+                                offset: Offset(0, 5),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(Icons.space_dashboard_rounded,
+                              color: Colors.white, size: 23),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 9, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFEFE3),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: const Text('ADMIN CONSOLE',
+                                    style: TextStyle(
+                                        color: Color(0xFFB6530A),
+                                        fontSize: 9,
+                                        letterSpacing: .8,
+                                        fontWeight: FontWeight.w800)),
+                              ),
+                              const SizedBox(height: 7),
+                              Text(title,
+                                  style: const TextStyle(
+                                    fontSize: 27,
+                                    height: 1.15,
+                                    fontWeight: FontWeight.w800,
+                                    color: BrandColors.navy,
+                                  )),
+                              const SizedBox(height: 5),
+                              Text(subtitle,
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      height: 1.45,
+                                      color: BrandColors.muted)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
                     child,
                   ],
                 ),
@@ -1404,23 +1832,23 @@ class _AdminActionCard extends StatelessWidget {
         elevation: 0,
         color: Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: Color(0xFFE4E9F0)),
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFFE8EBF1)),
         ),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(18),
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(19),
             child: Row(children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: const Color(0xFFFFF0E8),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(icon, color: BrandColors.orange),
+                child: Icon(icon, color: BrandColors.orange, size: 22),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -1437,7 +1865,8 @@ class _AdminActionCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: BrandColors.muted),
+              const Icon(Icons.arrow_forward_rounded,
+                  size: 18, color: BrandColors.orange),
             ]),
           ),
         ),
@@ -1552,14 +1981,21 @@ class _RecordCard extends StatelessWidget {
         padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: const Color(0xFFE4E9F0)),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE8EBF1)),
+          boxShadow: const [
+            BoxShadow(
+                color: Color(0x0819284B),
+                blurRadius: 16,
+                offset: Offset(0, 5)),
+          ],
         ),
         child: Column(children: [
           Row(children: [
             CircleAvatar(
               backgroundColor: const Color(0xFFFFF0E8),
-              child: Icon(leading, color: BrandColors.orange, size: 19),
+              radius: 23,
+              child: Icon(leading, color: BrandColors.orange, size: 20),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1568,7 +2004,9 @@ class _RecordCard extends StatelessWidget {
                 children: [
                   Text(title,
                       style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 14)),
+                          color: BrandColors.navy,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14)),
                   const SizedBox(height: 3),
                   Text(subtitle,
                       style: const TextStyle(
@@ -1676,22 +2114,40 @@ class _MessageCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE4E9F0)),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFE8EBF1)),
+          boxShadow: const [
+            BoxShadow(
+                color: Color(0x0819284B),
+                blurRadius: 18,
+                offset: Offset(0, 6)),
+          ],
         ),
         child: Column(children: [
-          Icon(icon, size: 30, color: BrandColors.muted),
+          Container(
+            width: 58,
+            height: 58,
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF0E8),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Icon(icon, size: 27, color: BrandColors.orange),
+          ),
           const SizedBox(height: 10),
           Text(title,
               style:
-                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                  const TextStyle(
+                      color: BrandColors.navy,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16)),
           const SizedBox(height: 5),
           Text(message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: BrandColors.muted, fontSize: 12)),
+              style: const TextStyle(
+                  color: BrandColors.muted, fontSize: 13, height: 1.5)),
           if (action != null) ...[const SizedBox(height: 14), action!],
         ]),
       );
