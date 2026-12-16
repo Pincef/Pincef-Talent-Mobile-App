@@ -891,7 +891,7 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
             final action = FilledButton.icon(
               onPressed: _createExternalJob,
               icon: const Icon(Icons.add),
-              label: const Text('Add listing'),
+              label: const Text('Add external listing'),
             );
             if (constraints.maxWidth < 520) {
               return Column(
@@ -974,6 +974,7 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
                   for (final listing in result.items)
                     _ExternalJobAdminCard(
                       job: listing,
+                      onReview: () => _reviewExternalApplications(listing),
                       onClose: () => _setExternalJobStatus(listing, 'closed'),
                       onDelete: () => _deleteExternalJob(listing)),
                   _PageControls(
@@ -1046,6 +1047,120 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
   Future<void> _createExternalJob() =>
       showCreateExternalListingDialog(context, ref);
 
+  Future<void> _reviewExternalApplications(AdminJobRecord job) async {
+    try {
+      var applications = await ref.read(adminRepositoryProvider)
+          .listExternalJobApplications(job.id);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text('Applications · ${job.title}'),
+            content: SizedBox(
+              width: 680,
+              child: applications.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Text('No applications have been submitted yet.'),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: applications.length,
+                      separatorBuilder: (_, __) => const Divider(height: 24),
+                      itemBuilder: (context, index) {
+                        final application = applications[index];
+                        final busy = application.status == 'sending';
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Expanded(child: Text(application.applicantName,
+                                  style: const TextStyle(fontWeight: FontWeight.w800))),
+                              _StatusPill(text: application.status),
+                            ]),
+                            const SizedBox(height: 4),
+                            SelectableText(application.applicantEmail),
+                            if (application.applicantPhone?.isNotEmpty == true)
+                              Text(application.applicantPhone!),
+                            if (application.coverNote?.isNotEmpty == true) ...[
+                              const SizedBox(height: 8),
+                              Text(application.coverNote!),
+                            ],
+                            for (final answer in application.answers) ...[
+                              const SizedBox(height: 9),
+                              Text(answer.question, style: const TextStyle(fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 3),
+                              Text(answer.answer),
+                            ],
+                            if (application.status == 'pending') ...[
+                              const SizedBox(height: 12),
+                              Wrap(spacing: 8, children: [
+                                FilledButton.icon(
+                                  onPressed: busy ? null : () async {
+                                    try {
+                                      await ref.read(adminRepositoryProvider)
+                                          .forwardExternalApplication(job.id, application.id);
+                                      final updated = List<ExternalJobApplication>.of(applications);
+                                      updated[index] = ExternalJobApplication(
+                                        id: application.id,
+                                        applicantName: application.applicantName,
+                                        applicantEmail: application.applicantEmail,
+                                        applicantPhone: application.applicantPhone,
+                                        coverNote: application.coverNote,
+                                        answers: application.answers,
+                                        status: 'sent',
+                                        createdAt: application.createdAt,
+                                      );
+                                      setDialogState(() => applications = updated);
+                                      ref.invalidate(adminExternalJobsProvider((page: _page, search: _search.text.trim())));
+                                    } catch (error) {
+                                      if (context.mounted) AppToast.error(context, _friendlyError(error));
+                                    }
+                                  },
+                                  icon: const Icon(Icons.forward_to_inbox_outlined),
+                                  label: const Text('Forward to employer'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () async {
+                                    try {
+                                      await ref.read(adminRepositoryProvider)
+                                          .declineExternalApplication(job.id, application.id);
+                                      final updated = List<ExternalJobApplication>.of(applications);
+                                      updated[index] = ExternalJobApplication(
+                                        id: application.id,
+                                        applicantName: application.applicantName,
+                                        applicantEmail: application.applicantEmail,
+                                        applicantPhone: application.applicantPhone,
+                                        coverNote: application.coverNote,
+                                        answers: application.answers,
+                                        status: 'declined',
+                                        createdAt: application.createdAt,
+                                      );
+                                      setDialogState(() => applications = updated);
+                                    } catch (error) {
+                                      if (context.mounted) AppToast.error(context, _friendlyError(error));
+                                    }
+                                  },
+                                  icon: const Icon(Icons.close_rounded),
+                                  label: const Text('Decline'),
+                                ),
+                              ]),
+                            ],
+                          ],
+                        );
+                      },
+                    ),
+            ),
+            actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) AppToast.error(context, _friendlyError(error));
+    }
+  }
+
   Future<void> _setExternalJobStatus(AdminJobRecord job, String status) async {
     try {
       await ref.read(adminRepositoryProvider).updateExternalJob(job.id, {'status': status});
@@ -1073,11 +1188,12 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
 }
 
 class _ExternalField extends StatelessWidget {
-  const _ExternalField(this.controller, this.label, {this.maxLines = 1, this.isRequired = true});
+  const _ExternalField(this.controller, this.label, {this.maxLines = 1, this.isRequired = true, this.validator});
   final TextEditingController controller;
   final String label;
   final int maxLines;
   final bool isRequired;
+  final String? Function(String?)? validator;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -1087,7 +1203,10 @@ class _ExternalField extends StatelessWidget {
       minLines: maxLines == 1 ? 1 : maxLines,
       maxLines: maxLines,
       decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
-      validator: (value) => isRequired && (value == null || value.trim().isEmpty) ? 'Required' : null,
+      validator: (value) {
+        if (isRequired && (value == null || value.trim().isEmpty)) return 'Required';
+        return validator?.call(value);
+      },
     ),
   );
 }
@@ -1100,6 +1219,18 @@ Future<void> showCreateExternalListingDialog(
   final location = TextEditingController();
   final description = TextEditingController();
   final destination = TextEditingController();
+  final salaryMin = TextEditingController();
+  final salaryMax = TextEditingController();
+  final currency = TextEditingController(text: 'NGN');
+  final skills = TextEditingController();
+  final minExperience = TextEditingController();
+  final education = TextEditingController();
+  final industry = TextEditingController();
+  final workplace = TextEditingController();
+  final deadline = TextEditingController();
+  final instructions = TextEditingController();
+  final questions = TextEditingController();
+  final employerEmail = TextEditingController();
   var method = 'website';
   var employment = 'full_time';
   final formKey = GlobalKey<FormState>();
@@ -1135,6 +1266,21 @@ Future<void> showCreateExternalListingDialog(
                       () => employment = value ?? 'full_time'),
                 ),
                 _ExternalField(description, 'Job description', maxLines: 5),
+                Row(children: [
+                  Expanded(child: _ExternalField(salaryMin, 'Minimum salary', isRequired: false, validator: (value) => value == null || value.trim().isEmpty || (num.tryParse(value.trim()) ?? -1) >= 0 ? null : 'Enter a non-negative amount')),
+                  const SizedBox(width: 10),
+                  Expanded(child: _ExternalField(salaryMax, 'Maximum salary', isRequired: false, validator: (value) => value == null || value.trim().isEmpty || (num.tryParse(value.trim()) ?? -1) >= 0 ? null : 'Enter a non-negative amount')),
+                  const SizedBox(width: 10),
+                  SizedBox(width: 90, child: _ExternalField(currency, 'Currency')),
+                ]),
+                _ExternalField(skills, 'Required skills (comma-separated)', isRequired: false),
+                _ExternalField(minExperience, 'Minimum years of experience', isRequired: false),
+                _ExternalField(education, 'Education level', isRequired: false),
+                _ExternalField(industry, 'Industry', isRequired: false),
+                _ExternalField(workplace, 'Workplace type (remote, hybrid, on_site)', isRequired: false),
+                _ExternalField(deadline, 'Application deadline (YYYY-MM-DD)', isRequired: false, validator: (value) => value == null || value.trim().isEmpty || DateTime.tryParse(value.trim()) != null ? null : 'Enter a date as YYYY-MM-DD'),
+                _ExternalField(instructions, 'Additional application instructions', maxLines: 3, isRequired: false),
+                _ExternalField(questions, 'Application questions (one per line)', maxLines: 4, isRequired: false),
                 DropdownButtonFormField<String>(
                   value: method,
                   decoration:
@@ -1153,6 +1299,8 @@ Future<void> showCreateExternalListingDialog(
                       ? 'HTTPS application URL'
                       : 'Application email',
                 ),
+                if (method == 'website')
+                  _ExternalField(employerEmail, 'Employer email for approved applications'),
               ]),
             ),
           ),
@@ -1170,11 +1318,24 @@ Future<void> showCreateExternalListingDialog(
                 'location': location.text.trim(),
                 'description': description.text.trim(),
                 'employmentType': employment,
+                'currency': currency.text.trim().toUpperCase(),
+                if (salaryMin.text.trim().isNotEmpty) 'minSalary': num.tryParse(salaryMin.text.trim()),
+                if (salaryMax.text.trim().isNotEmpty) 'maxSalary': num.tryParse(salaryMax.text.trim()),
+                if (skills.text.trim().isNotEmpty) 'requiredSkills': skills.text.split(',').map((value) => value.trim()).where((value) => value.isNotEmpty).toList(),
+                if (minExperience.text.trim().isNotEmpty) 'minYearsOfExperience': minExperience.text.trim(),
+                if (education.text.trim().isNotEmpty) 'educationLevel': education.text.trim(),
+                if (industry.text.trim().isNotEmpty) 'industry': industry.text.trim(),
+                if (workplace.text.trim().isNotEmpty) 'workplaceType': workplace.text.trim(),
+                if (deadline.text.trim().isNotEmpty) 'applicationDeadline': DateTime.tryParse(deadline.text.trim())?.toIso8601String(),
+                if (instructions.text.trim().isNotEmpty) 'applicationInstructions': instructions.text.trim(),
+                'applicationQuestions': questions.text.split('\n').map((value) => value.trim()).where((value) => value.isNotEmpty).toList(),
                 'applicationMethod': method,
                 if (method == 'website')
                   'applicationUrl': destination.text.trim(),
                 if (method == 'email')
                   'applicationEmail': destination.text.trim(),
+                if (method == 'website')
+                  'applicationEmail': employerEmail.text.trim(),
                 'status': 'published',
               });
             },
@@ -1184,7 +1345,7 @@ Future<void> showCreateExternalListingDialog(
       ),
     ),
   );
-  for (final controller in [title, company, location, description, destination]) {
+  for (final controller in [title, company, location, description, destination, salaryMin, salaryMax, currency, skills, minExperience, education, industry, workplace, deadline, instructions, questions, employerEmail]) {
     controller.dispose();
   }
   if (payload == null) return;
@@ -1200,8 +1361,9 @@ Future<void> showCreateExternalListingDialog(
 }
 
 class _ExternalJobAdminCard extends StatelessWidget {
-  const _ExternalJobAdminCard({required this.job, required this.onClose, required this.onDelete});
+  const _ExternalJobAdminCard({required this.job, required this.onReview, required this.onClose, required this.onDelete});
   final AdminJobRecord job;
+  final VoidCallback onReview;
   final VoidCallback onClose;
   final VoidCallback onDelete;
 
@@ -1212,7 +1374,8 @@ class _ExternalJobAdminCard extends StatelessWidget {
     leading: Icons.open_in_new,
     trailing: _StatusPill(text: job.status),
     footer: Row(children: [
-      const Expanded(child: Text('Applications are handled by the employer.', style: TextStyle(fontSize: 12, color: BrandColors.muted))),
+      Expanded(child: Text('${job.applicationCount} application${job.applicationCount == 1 ? '' : 's'} received', style: const TextStyle(fontSize: 12, color: BrandColors.muted))),
+      TextButton.icon(onPressed: onReview, icon: const Icon(Icons.inbox_outlined), label: const Text('Review')),
       if (job.status == 'published') TextButton(onPressed: onClose, child: const Text('Close listing')),
       IconButton(tooltip: 'Remove listing', onPressed: onDelete, icon: const Icon(Icons.delete_outline)),
     ]),
