@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/theme/brand_color.dart';
 import '../../../auth/application/auth_provider.dart';
@@ -9,6 +8,7 @@ import '../../../auth/data/models/user_model.dart';
 import '../../../onboarding/application/selected_role_provider.dart';
 import '../../application/job_management_provider.dart';
 import '../../data/models/job_management_model.dart';
+import '../widgets/external_job_application_dialog.dart';
 
 /// Public, read-only job description page intended for recipients of a share
 /// link. It deliberately lives outside the authenticated app shell.
@@ -57,21 +57,23 @@ class PublicJobScreen extends ConsumerWidget {
                           queryParameters: {'returnTo': '/shared/jobs/$jobId'},
                         ).toString());
                       },
-                      onApply: () {
+                      onApply: () async {
                         if (job.isExternal) {
-                          if (job.externalApplyMethod == 'email' &&
-                              job.externalApplicationEmail != null) {
-                            launchUrl(Uri(
-                              scheme: 'mailto',
-                              path: job.externalApplicationEmail!,
-                              queryParameters: {
-                                'subject': 'Application: ${job.title}',
-                              },
-                            ));
-                          } else if (job.externalApplicationUrl != null) {
-                            launchUrl(Uri.parse(job.externalApplicationUrl!),
-                                mode: LaunchMode.externalApplication);
+                          if (user != null && user.role != UserRole.candidate) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Sign in with a candidate account to apply.'),
+                              ),
+                            );
+                            return;
                           }
+                          await showDialog<bool>(
+                            context: context,
+                            builder: (_) => ExternalJobApplicationDialog(
+                              job: job,
+                              user: user,
+                            ),
+                          );
                           return;
                         }
                         if (user?.role == UserRole.candidate) {
@@ -97,9 +99,7 @@ class PublicJobScreen extends ConsumerWidget {
                         ).toString());
                       },
                       applyLabel: job.isExternal
-                          ? job.externalApplyMethod == 'email'
-                              ? 'Apply by email'
-                              : 'Apply on employer website'
+                          ? 'Apply now'
                           : user == null
                           ? 'Click to apply'
                           : user.role == UserRole.candidate
@@ -369,10 +369,8 @@ class _PublicJobContent extends StatelessWidget {
                   const SizedBox(height: 10),
                   Text(
                     job.externalApplicationInstructions?.trim().isNotEmpty == true
-                        ? job.externalApplicationInstructions!.trim()
-                        : job.externalApplyMethod == 'email'
-                            ? 'Email your application to ${job.externalApplicationEmail ?? 'the listed address'}.'
-                            : 'Continue to the employer’s application page using the button below.',
+                        ? '${job.externalApplicationInstructions!.trim()}\n\nSubmit this form to send your application to the platform admin for review. Approved applications will be forwarded to the employer.'
+                        : 'Submit this form to send your application to the platform admin for review. Approved applications will be forwarded to the employer.',
                     style: const TextStyle(fontSize: 14, color: BrandColors.muted, height: 1.6),
                   ),
                 ])),
