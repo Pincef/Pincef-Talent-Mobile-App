@@ -43,6 +43,8 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     final jobAsync = ref.watch(jobDetailProvider(widget.jobId));
     final isRecruiter =
         ref.watch(authProvider).user?.role == UserRole.recruiter;
+    final isCandidate =
+        ref.watch(authProvider).user?.role == UserRole.candidate;
     final pipelines = isRecruiter
         ? ref.watch(pipelinesProvider).valueOrNull ?? const <HiringPipeline>[]
         : const <HiringPipeline>[];
@@ -63,6 +65,9 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
         ),
       ),
       data: (job) {
+        final externalApplicationDetails = job.isExternal && isCandidate
+            ? ref.watch(externalApplicationDetailsProvider(widget.jobId))
+            : null;
         // Editing only ever applies to the recruiter view — if role
         // somehow flips mid-session, fall back to read-only rather than
         // trust stale local edit-mode state.
@@ -79,8 +84,11 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
         return _Body(
           job: job,
           isRecruiter: isRecruiter,
+          hasCandidateAccess: isCandidate,
           jobId: widget.jobId,
           pipelines: pipelines,
+          externalApplicationDetails: externalApplicationDetails?.valueOrNull,
+          applicationDetailsLoading: externalApplicationDetails?.isLoading ?? false,
           onEdit: () => setState(() => _isEditing = true),
         );
       },
@@ -92,14 +100,20 @@ class _Body extends StatelessWidget {
   const _Body(
       {required this.job,
       required this.isRecruiter,
+      required this.hasCandidateAccess,
       required this.jobId,
       required this.pipelines,
+      this.externalApplicationDetails,
+      this.applicationDetailsLoading = false,
       required this.onEdit});
 
   final JobDetail job;
   final bool isRecruiter;
+  final bool hasCandidateAccess;
   final String jobId;
   final List<HiringPipeline> pipelines;
+  final Map<String, dynamic>? externalApplicationDetails;
+  final bool applicationDetailsLoading;
   final VoidCallback onEdit;
 
   @override
@@ -244,14 +258,20 @@ class _Body extends StatelessWidget {
                     width: factWidth,
                     child: _SectionCard(
                       title: 'How to apply',
-                      child: Text(
-                        job.externalApplicationInstructions?.trim().isNotEmpty == true
-                            ? job.externalApplicationInstructions!.trim()
-                            : job.externalApplyMethod == 'email'
-                                ? 'Send your application to ${job.externalApplicationEmail ?? 'the listed email address'}.'
-                                : 'Continue to the employer’s application page using the button below.',
-                        style: const TextStyle(fontSize: 12.5, color: BrandColors.muted, height: 1.6),
-                      ),
+                      child: !hasCandidateAccess
+                          ? const Text('Sign in with a candidate account to view application details.', style: TextStyle(color: BrandColors.muted))
+                          : applicationDetailsLoading
+                          ? const Text('Loading application details…', style: TextStyle(color: BrandColors.muted))
+                          : externalApplicationDetails == null
+                              ? const Text('Application details could not be loaded.', style: TextStyle(color: BrandColors.muted))
+                              : Text(
+                                  (externalApplicationDetails!['applicationInstructions'] ?? '').toString().trim().isNotEmpty
+                                      ? '${externalApplicationDetails!['applicationInstructions']}\n${externalApplicationDetails!['externalApplyMethod'] == 'email' ? externalApplicationDetails!['applicationEmail'] : externalApplicationDetails!['applicationUrl']}'
+                                      : externalApplicationDetails!['externalApplyMethod'] == 'email'
+                                          ? 'Send your application to ${externalApplicationDetails!['applicationEmail']}.'
+                                          : 'Continue to ${externalApplicationDetails!['applicationUrl']}.',
+                                  style: const TextStyle(fontSize: 12.5, color: BrandColors.muted, height: 1.6),
+                                ),
                     ),
                   ));
                 }
@@ -463,7 +483,12 @@ class _Header extends StatelessWidget {
             showAiReview: job.status == JobBackendStatus.closed &&
                 (job.aiRanking || job.aiSummary),
           )
-        : _CandidateActions(job: job, jobId: jobId);
+        : _CandidateActions(
+            job: job,
+            jobId: jobId,
+            externalApplicationDetails: externalApplicationDetails,
+            applicationDetailsLoading: applicationDetailsLoading,
+          );
 
     return Container(
       width: double.infinity,
@@ -679,21 +704,27 @@ class _RecruiterActions extends StatelessWidget {
 // ============================================================
 
 class _CandidateActions extends ConsumerWidget {
-  const _CandidateActions({required this.job, required this.jobId});
+  const _CandidateActions({required this.job, required this.jobId, this.externalApplicationDetails, this.applicationDetailsLoading = false});
   final JobDetail job;
   final String jobId;
+  final Map<String, dynamic>? externalApplicationDetails;
+  final bool applicationDetailsLoading;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (job.isExternal) {
       return _ApplyButton(
-        isSubmitting: false,
+        isSubmitting: applicationDetailsLoading,
         onTap: () async {
-          if (job.externalApplyMethod == 'email' &&
-              job.externalApplicationEmail != null) {
+          final details = externalApplicationDetails;
+          if (details == null) {
+            AppToast.error(context, 'Application details could not be loaded.');
+            return;
+          }
+          if (details['externalApplyMethod'] == 'email' && details['applicationEmail'] != null) {
             final uri = Uri(
               scheme: 'mailto',
-              path: job.externalApplicationEmail!,
+              path: details['applicationEmail'].toString(),
               queryParameters: {'subject': 'Application: ${job.title}'},
             );
             if (!await launchUrl(uri)) {
@@ -703,7 +734,7 @@ class _CandidateActions extends ConsumerWidget {
             }
             return;
           }
-          final url = job.externalApplicationUrl;
+          final url = details['applicationUrl']?.toString();
           if (url == null || !await launchUrl(Uri.parse(url),
               mode: LaunchMode.externalApplication)) {
             if (context.mounted) AppToast.error(context, 'Could not open the application page.');
