@@ -370,6 +370,22 @@ class AdminRepository {
     await _request(() => _dio.delete('/admin/external-jobs/$id'));
   }
 
+  Future<List<ExternalJobApplication>> listExternalJobApplications(String jobId) async {
+    final data = await _request(() => _dio.get('/admin/external-jobs/$jobId/applications'));
+    final payload = Map<String, dynamic>.from(data as Map);
+    final rows = (payload['applications'] as List? ?? const []);
+    return rows.whereType<Map>().map((row) =>
+      ExternalJobApplication.fromJson(Map<String, dynamic>.from(row))).toList();
+  }
+
+  Future<void> forwardExternalApplication(String jobId, String applicationId) async {
+    await _request(() => _dio.post('/admin/external-jobs/$jobId/applications/$applicationId/send'));
+  }
+
+  Future<void> declineExternalApplication(String jobId, String applicationId) async {
+    await _request(() => _dio.post('/admin/external-jobs/$jobId/applications/$applicationId/decline'));
+  }
+
   Future<AdminPaginatedResult<AdminTicketRecord>> listTickets({
     int page = 1,
     int limit = 8,
