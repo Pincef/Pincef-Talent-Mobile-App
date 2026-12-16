@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/theme/brand_color.dart';
 import '../../../auth/application/auth_provider.dart';
@@ -8,7 +9,6 @@ import '../../../auth/data/models/user_model.dart';
 import '../../../onboarding/application/selected_role_provider.dart';
 import '../../application/job_management_provider.dart';
 import '../../data/models/job_management_model.dart';
-import '../widgets/external_job_application_dialog.dart';
 
 /// Public, read-only job description page intended for recipients of a share
 /// link. It deliberately lives outside the authenticated app shell.
@@ -21,6 +21,10 @@ class PublicJobScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final jobAsync = ref.watch(publicJobDetailProvider(jobId));
     final user = ref.watch(authProvider).user;
+    final candidate = user?.role == UserRole.candidate;
+    final externalDetails = jobAsync.valueOrNull?.isExternal == true && candidate
+        ? ref.watch(externalApplicationDetailsProvider(jobId))
+        : null;
     return Scaffold(
       backgroundColor: const Color(0xFFF7F8FA),
       body: SafeArea(
@@ -45,7 +49,10 @@ class PublicJobScreen extends ConsumerWidget {
                     )
                   : _PublicJobContent(
                       job: job,
-                      showAccountOptions: job.isExternal && user == null,
+                      canViewApplicationDetails: candidate,
+                      externalApplicationDetails: externalDetails?.valueOrNull,
+                      applicationDetailsLoading: externalDetails?.isLoading ?? false,
+                      showAccountOptions: user == null,
                       onSignIn: () => context.go(Uri(
                         path: '/login',
                         queryParameters: {'returnTo': '/shared/jobs/$jobId'},
@@ -57,23 +64,42 @@ class PublicJobScreen extends ConsumerWidget {
                           queryParameters: {'returnTo': '/shared/jobs/$jobId'},
                         ).toString());
                       },
-                      onApply: () async {
+                      onApply: () {
                         if (job.isExternal) {
-                          if (user != null && user.role != UserRole.candidate) {
+                          if (!candidate) {
+                            if (user == null) {
+                              ref.read(selectedRoleProvider.notifier).state = UserRole.candidate;
+                              context.go(Uri(
+                                path: '/signup',
+                                queryParameters: {'returnTo': '/shared/jobs/$jobId'},
+                              ).toString());
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Sign in with a candidate account to see how to apply.')),
+                              );
+                            }
+                            return;
+                          }
+                          final details = externalDetails?.valueOrNull;
+                          if (details == null) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Sign in with a candidate account to apply.'),
-                              ),
+                              const SnackBar(content: Text('Application details are not available. Try again shortly.')),
                             );
                             return;
                           }
-                          await showDialog<bool>(
-                            context: context,
-                            builder: (_) => ExternalJobApplicationDialog(
-                              job: job,
-                              user: user,
-                            ),
-                          );
+                          final method = details['externalApplyMethod']?.toString();
+                          final email = details['applicationEmail']?.toString();
+                          final url = details['applicationUrl']?.toString();
+                          if (method == 'email' && email != null && email.isNotEmpty) {
+                            launchUrl(Uri(
+                              scheme: 'mailto',
+                              path: email,
+                              queryParameters: {'subject': 'Application: ${job.title}'},
+                            ));
+                          } else if (url != null && url.isNotEmpty) {
+                            launchUrl(Uri.parse(url),
+                                mode: LaunchMode.externalApplication);
+                          }
                           return;
                         }
                         if (user?.role == UserRole.candidate) {
@@ -99,7 +125,13 @@ class PublicJobScreen extends ConsumerWidget {
                         ).toString());
                       },
                       applyLabel: job.isExternal
-                          ? 'Apply now'
+                          ? !candidate
+                              ? 'Sign up to see how to apply'
+                              : externalDetails?.isLoading == true
+                                  ? 'Loading application details…'
+                                  : externalDetails?.valueOrNull?['externalApplyMethod'] == 'email'
+                                      ? 'Apply by email'
+                                      : 'Apply on employer website'
                           : user == null
                           ? 'Click to apply'
                           : user.role == UserRole.candidate
@@ -146,6 +178,9 @@ class _PublicJobContent extends StatelessWidget {
     required this.job,
     required this.onApply,
     required this.applyLabel,
+    required this.canViewApplicationDetails,
+    this.externalApplicationDetails,
+    this.applicationDetailsLoading = false,
     this.showAccountOptions = false,
     this.onSignIn,
     this.onSignUp,
@@ -154,6 +189,9 @@ class _PublicJobContent extends StatelessWidget {
   final JobDetail job;
   final VoidCallback onApply;
   final String applyLabel;
+  final bool canViewApplicationDetails;
+  final Map<String, dynamic>? externalApplicationDetails;
+  final bool applicationDetailsLoading;
   final bool showAccountOptions;
   final VoidCallback? onSignIn;
   final VoidCallback? onSignUp;
@@ -367,12 +405,41 @@ class _PublicJobContent extends StatelessWidget {
                 _Card(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const _SectionTitle('How to apply'),
                   const SizedBox(height: 10),
-                  Text(
-                    job.externalApplicationInstructions?.trim().isNotEmpty == true
-                        ? '${job.externalApplicationInstructions!.trim()}\n\nSubmit this form to send your application to the platform admin for review. Approved applications will be forwarded to the employer.'
-                        : 'Submit this form to send your application to the platform admin for review. Approved applications will be forwarded to the employer.',
-                    style: const TextStyle(fontSize: 14, color: BrandColors.muted, height: 1.6),
-                  ),
+                  if (!canViewApplicationDetails) ...[
+                    const Text(
+                      'Sign up as a candidate to see the application instructions and the employer’s application email or link.',
+                      style: TextStyle(fontSize: 14, color: BrandColors.muted, height: 1.6),
+                    ),
+                    if (showAccountOptions && onSignUp != null) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: onSignUp,
+                        icon: const Icon(Icons.person_add_alt_1_rounded),
+                        label: const Text('Create candidate account'),
+                      ),
+                      TextButton(onPressed: onSignIn, child: const Text('Already have an account? Sign in')),
+                    ],
+                    if (!showAccountOptions)
+                      const Text('Sign in with a candidate account to view application details.', style: TextStyle(color: BrandColors.muted)),
+                  ] else if (applicationDetailsLoading) ...[
+                    const Text('Loading application details…', style: TextStyle(color: BrandColors.muted)),
+                  ] else if (externalApplicationDetails != null) ...[
+                    Text(
+                      (externalApplicationDetails!['applicationInstructions'] ?? '').toString().trim().isNotEmpty
+                          ? externalApplicationDetails!['applicationInstructions'].toString().trim()
+                          : externalApplicationDetails!['externalApplyMethod'] == 'email'
+                              ? 'Send your application directly to the employer using the email address below.'
+                              : 'Apply directly on the employer’s website using the link below.',
+                      style: const TextStyle(fontSize: 14, color: BrandColors.muted, height: 1.6),
+                    ),
+                    const SizedBox(height: 8),
+                    if (externalApplicationDetails!['externalApplyMethod'] == 'email')
+                      SelectableText((externalApplicationDetails!['applicationEmail'] ?? '').toString(), style: const TextStyle(color: BrandColors.orange, fontWeight: FontWeight.w700))
+                    else
+                      SelectableText((externalApplicationDetails!['applicationUrl'] ?? '').toString(), style: const TextStyle(color: BrandColors.orange, fontWeight: FontWeight.w700)),
+                  ] else ...[
+                    const Text('Application details could not be loaded. Please reload this page.', style: TextStyle(color: BrandColors.muted)),
+                  ],
                 ])),
               ],
               if (detailCards.isNotEmpty) ...[
@@ -391,7 +458,7 @@ class _PublicJobContent extends StatelessWidget {
                     icon: const Icon(Icons.send_outlined, size: 17),
                     label: Text(applyLabel),
                   ),
-                  if (showAccountOptions) ...[
+                  if (showAccountOptions && !job.isExternal) ...[
                     const Text('or', style: TextStyle(color: BrandColors.muted, fontSize: 12)),
                     TextButton(onPressed: onSignIn, child: const Text('Sign in')),
                     OutlinedButton(onPressed: onSignUp, child: const Text('Create account')),
