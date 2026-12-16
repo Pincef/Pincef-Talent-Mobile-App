@@ -733,6 +733,7 @@ class JobDetail {
     this.externalApplicationUrl,
     this.externalApplicationEmail,
     this.externalApplicationInstructions,
+    this.applicationQuestions = const [],
   });
 
   final String id;
@@ -774,6 +775,7 @@ class JobDetail {
   final String? externalApplicationUrl;
   final String? externalApplicationEmail;
   final String? externalApplicationInstructions;
+  final List<String> applicationQuestions;
 
   static const _employmentTypeLabels = {
     'full_time': 'Full-time',
@@ -902,6 +904,10 @@ class JobDetail {
       externalApplicationEmail: json['applicationEmail'] as String?,
       externalApplicationInstructions:
           json['applicationInstructions'] as String?,
+      applicationQuestions: (json['applicationQuestions'] as List?)
+              ?.map((question) => question.toString())
+              .toList() ??
+          const [],
     );
   }
 }
