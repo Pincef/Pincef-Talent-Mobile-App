@@ -205,6 +205,13 @@ class JobManagementRepository {
     );
   }
 
+  Future<void> submitExternalJobApplication(
+      String jobId, Map<String, dynamic> payload) =>
+      _request(
+        () => _dio.post('/jobs/$jobId/external-applications', data: payload),
+        (_) {},
+      );
+
   /// Unwraps the `{ status: 'success', data: ... }` envelope every
   /// job.controller.ts endpoint returns, and turns a DioException into a
   /// plain Exception carrying the backend's error message (e.g. the
