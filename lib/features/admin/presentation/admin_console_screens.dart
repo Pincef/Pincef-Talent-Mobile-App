@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:talentbridge/core/theme/brand_color.dart';
 import 'package:talentbridge/core/widgets/app_toast.dart';
 import 'package:talentbridge/features/auth/application/auth_provider.dart';
+import 'package:talentbridge/core/router/return_destination.dart';
 import '../application/admin_provider.dart';
 import '../data/admin_repository.dart';
 import '../data/models/admin_models.dart';
@@ -974,6 +976,7 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
                   for (final listing in result.items)
                     _ExternalJobAdminCard(
                       job: listing,
+                      onShare: () => _shareExternalJob(listing),
                       onReview: () => _reviewExternalApplications(listing),
                       onClose: () => _setExternalJobStatus(listing, 'closed'),
                       onDelete: () => _deleteExternalJob(listing)),
@@ -1046,6 +1049,12 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
 
   Future<void> _createExternalJob() =>
       showCreateExternalListingDialog(context, ref);
+
+  Future<void> _shareExternalJob(AdminJobRecord job) async {
+    final shareUrl = sharedJobUrl(Uri.base, job.id).toString();
+    await Clipboard.setData(ClipboardData(text: shareUrl));
+    if (mounted) AppToast.success(context, 'Public job link copied.');
+  }
 
   Future<void> _reviewExternalApplications(AdminJobRecord job) async {
     try {
@@ -1361,8 +1370,9 @@ Future<void> showCreateExternalListingDialog(
 }
 
 class _ExternalJobAdminCard extends StatelessWidget {
-  const _ExternalJobAdminCard({required this.job, required this.onReview, required this.onClose, required this.onDelete});
+  const _ExternalJobAdminCard({required this.job, required this.onShare, required this.onReview, required this.onClose, required this.onDelete});
   final AdminJobRecord job;
+  final VoidCallback onShare;
   final VoidCallback onReview;
   final VoidCallback onClose;
   final VoidCallback onDelete;
@@ -1373,8 +1383,9 @@ class _ExternalJobAdminCard extends StatelessWidget {
     subtitle: '${job.companyName} · ${job.location}',
     leading: Icons.open_in_new,
     trailing: _StatusPill(text: job.status),
-    footer: Row(children: [
-      Expanded(child: Text('${job.applicationCount} application${job.applicationCount == 1 ? '' : 's'} received', style: const TextStyle(fontSize: 12, color: BrandColors.muted))),
+    footer: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      Text('${job.applicationCount} application${job.applicationCount == 1 ? '' : 's'} received', style: const TextStyle(fontSize: 12, color: BrandColors.muted)),
+      if (job.status == 'published') TextButton.icon(onPressed: onShare, icon: const Icon(Icons.share_outlined), label: const Text('Share job')),
       TextButton.icon(onPressed: onReview, icon: const Icon(Icons.inbox_outlined), label: const Text('Review')),
       if (job.status == 'published') TextButton(onPressed: onClose, child: const Text('Close listing')),
       IconButton(tooltip: 'Remove listing', onPressed: onDelete, icon: const Icon(Icons.delete_outline)),
