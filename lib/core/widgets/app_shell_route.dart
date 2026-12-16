@@ -8,6 +8,8 @@ import 'package:talentbridge/features/auth/application/auth_provider.dart';
 import 'package:talentbridge/features/auth/data/models/user_model.dart';
 import 'package:talentbridge/features/onboarding/presentation/widgets/first_run_tutorial_dialog.dart';
 import 'package:talentbridge/features/admin/application/admin_provider.dart';
+import 'package:talentbridge/features/admin/presentation/admin_console_screens.dart'
+    show showCreateExternalListingDialog;
 import 'package:talentbridge/features/candidate_dashboard/presentation/widgets/cv_upload_modal.dart';
 import 'package:talentbridge/features/jobs/application/job_management_provider.dart';
 import 'package:talentbridge/features/candidate_dashboard/application/candidate_dashboard_provider.dart'
@@ -280,13 +282,13 @@ class _AppShellRouteState extends ConsumerState<AppShellRoute> {
       userLocation: user?.location ?? user?.country ?? '',
       profileImageUrl: user?.profileImage?.url,
       primaryActionLabel: isAdmin
-          ? 'Admin Overview'
+          ? 'Add external listing'
           : isRecruiter
               ? 'Post New Job'
               : 'Upload CV',
       primaryActionIcon: Icons.add,
       onUploadCv: isAdmin
-          ? () => context.go('/admin')
+          ? () => showCreateExternalListingDialog(context, ref)
           : isRecruiter
               ? () => context.push('/jobs/new')
               : () => showCandidateCvUploadModal(context, ref),
