@@ -27,6 +27,13 @@ final publicJobDetailProvider =
   return ref.watch(jobManagementRepositoryProvider).getPublicJobDetail(jobId);
 });
 
+final externalApplicationDetailsProvider =
+    FutureProvider.autoDispose.family<Map<String, dynamic>, String>(
+  (ref, jobId) => ref
+      .watch(jobManagementRepositoryProvider)
+      .getExternalApplicationDetails(jobId),
+);
+
 final pendingInterviewAutomationProvider =
     FutureProvider.autoDispose.family<Map<String, dynamic>?, String>(
   (ref, jobId) => ref
