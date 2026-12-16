@@ -48,7 +48,6 @@ class AdminJobRecord {
     this.linkedInPromotionError,
     required this.createdAt,
     this.applicantCount = 0,
-    this.applicationCount = 0,
   });
 
   final String id;
@@ -61,7 +60,6 @@ class AdminJobRecord {
   final String? linkedInPromotionError;
   final DateTime? createdAt;
   final int applicantCount;
-  final int applicationCount;
 
   factory AdminJobRecord.fromJson(Map<String, dynamic> json) {
     final company = json['companyId'] ?? json['company'];
@@ -83,49 +81,8 @@ class AdminJobRecord {
         (json['createdAt'] ?? json['publishedAt'] ?? '').toString(),
       ),
       applicantCount: (json['applicantCount'] as num?)?.toInt() ?? 0,
-      applicationCount: (json['applicationCount'] as num?)?.toInt() ?? 0,
     );
   }
-}
-
-class ExternalJobApplication {
-  const ExternalJobApplication({
-    required this.id,
-    required this.applicantName,
-    required this.applicantEmail,
-    this.applicantPhone,
-    this.coverNote,
-    this.answers = const [],
-    required this.status,
-    this.createdAt,
-  });
-
-  final String id;
-  final String applicantName;
-  final String applicantEmail;
-  final String? applicantPhone;
-  final String? coverNote;
-  final List<({String question, String answer})> answers;
-  final String status;
-  final DateTime? createdAt;
-
-  factory ExternalJobApplication.fromJson(Map<String, dynamic> json) =>
-      ExternalJobApplication(
-        id: (json['_id'] ?? json['id'] ?? '').toString(),
-        applicantName: (json['applicantName'] ?? '').toString(),
-        applicantEmail: (json['applicantEmail'] ?? '').toString(),
-        applicantPhone: json['applicantPhone']?.toString(),
-        coverNote: json['coverNote']?.toString(),
-        answers: (json['answers'] as List? ?? const [])
-            .whereType<Map>()
-            .map((answer) => (
-                  question: (answer['question'] ?? '').toString(),
-                  answer: (answer['answer'] ?? '').toString(),
-                ))
-            .toList(growable: false),
-        status: (json['status'] ?? 'pending').toString(),
-        createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()),
-      );
 }
 
 class AdminLinkedInStatus {
