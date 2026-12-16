@@ -205,11 +205,10 @@ class JobManagementRepository {
     );
   }
 
-  Future<void> submitExternalJobApplication(
-      String jobId, Map<String, dynamic> payload) =>
+  Future<Map<String, dynamic>> getExternalApplicationDetails(String jobId) =>
       _request(
-        () => _dio.post('/jobs/$jobId/external-applications', data: payload),
-        (_) {},
+        () => _dio.get('/jobs/$jobId/external-application-details'),
+        (data) => Map<String, dynamic>.from(data as Map),
       );
 
   /// Unwraps the `{ status: 'success', data: ... }` envelope every
