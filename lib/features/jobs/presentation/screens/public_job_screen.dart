@@ -98,26 +98,7 @@ class PublicJobScreen extends ConsumerWidget {
                             }
                             return;
                           }
-                          final details = externalDetails?.valueOrNull;
-                          if (details == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Application details are not available. Try again shortly.')),
-                            );
-                            return;
-                          }
-                          final method = details['externalApplyMethod']?.toString();
-                          final email = details['applicationEmail']?.toString();
-                          final url = details['applicationUrl']?.toString();
-                          if (method == 'email' && email != null && email.isNotEmpty) {
-                            launchUrl(Uri(
-                              scheme: 'mailto',
-                              path: email,
-                              queryParameters: {'subject': 'Application: ${job.title}'},
-                            ));
-                          } else if (url != null && url.isNotEmpty) {
-                            launchUrl(Uri.parse(url),
-                                mode: LaunchMode.externalApplication);
-                          }
+                          context.go('/jobs/$jobId');
                           return;
                         }
                         if (user?.role == UserRole.candidate) {
@@ -144,12 +125,8 @@ class PublicJobScreen extends ConsumerWidget {
                       },
                       applyLabel: job.isExternal
                           ? !candidate
-                              ? 'Sign up to see how to apply'
-                              : externalDetails?.isLoading == true
-                                  ? 'Loading application details…'
-                                  : externalDetails?.valueOrNull?['externalApplyMethod'] == 'email'
-                                      ? 'Apply by email'
-                                      : 'Apply on employer website'
+                              ? 'Apply now · Sign up required'
+                              : 'Apply now'
                           : user == null
                           ? 'Click to apply'
                           : user.role == UserRole.candidate
