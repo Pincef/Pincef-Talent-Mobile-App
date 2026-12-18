@@ -1193,8 +1193,10 @@ Future<void> showCreateExternalListingDialog(
   final instructions = TextEditingController();
   var method = 'website';
   var employment = 'full_time';
+  var isSubmitting = false;
+  String? submitError;
   final formKey = GlobalKey<FormState>();
-  final payload = await showDialog<Map<String, dynamic>>(
+  final created = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => StatefulBuilder(
       builder: (context, setDialogState) => AlertDialog(
@@ -1205,9 +1207,12 @@ Future<void> showCreateExternalListingDialog(
             child: Form(
               key: formKey,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                _ExternalField(title, 'Job title'),
-                _ExternalField(company, 'Employer / company'),
-                _ExternalField(location, 'Location'),
+                _ExternalField(title, 'Job title', validator: (value) =>
+                    value != null && value.trim().length < 3 ? 'Use at least 3 characters.' : null),
+                _ExternalField(company, 'Employer / company', validator: (value) =>
+                    value != null && value.trim().length < 2 ? 'Use at least 2 characters.' : null),
+                _ExternalField(location, 'Location', validator: (value) =>
+                    value != null && value.trim().length < 2 ? 'Use at least 2 characters.' : null),
                 DropdownButtonFormField<String>(
                   value: employment,
                   decoration:
@@ -1222,10 +1227,15 @@ Future<void> showCreateExternalListingDialog(
                     DropdownMenuItem(
                         value: 'internship', child: Text('Internship')),
                   ],
-                  onChanged: (value) => setDialogState(
+                  onChanged: isSubmitting ? null : (value) => setDialogState(
                       () => employment = value ?? 'full_time'),
                 ),
-                _ExternalField(description, 'Job description', maxLines: 5),
+                _ExternalField(description, 'Job description', maxLines: 5,
+                    validator: (value) => value != null && value.trim().length < 30
+                        ? 'Enter at least 30 characters (${value.trim().length}/30).'
+                        : value != null && value.trim().length > 12000
+                            ? 'Keep the description under 12,000 characters.'
+                            : null),
                 Row(children: [
                   Expanded(child: _ExternalField(salaryMin, 'Minimum salary', isRequired: false, validator: (value) => value == null || value.trim().isEmpty || (num.tryParse(value.trim()) ?? -1) >= 0 ? null : 'Enter a non-negative amount')),
                   const SizedBox(width: 10),
@@ -1238,7 +1248,14 @@ Future<void> showCreateExternalListingDialog(
                 _ExternalField(education, 'Education level', isRequired: false),
                 _ExternalField(industry, 'Industry', isRequired: false),
                 _ExternalField(workplace, 'Workplace type (remote, hybrid, on_site)', isRequired: false),
-                _ExternalField(deadline, 'Application deadline (YYYY-MM-DD)', isRequired: false, validator: (value) => value == null || value.trim().isEmpty || DateTime.tryParse(value.trim()) != null ? null : 'Enter a date as YYYY-MM-DD'),
+                _ExternalField(deadline, 'Application deadline (YYYY-MM-DD)', isRequired: false, validator: (value) {
+                  if (value == null || value.trim().isEmpty) return null;
+                  final parsed = DateTime.tryParse(value.trim());
+                  if (parsed == null) return 'Enter a date as YYYY-MM-DD.';
+                  final today = DateTime.now();
+                  final endOfToday = DateTime(today.year, today.month, today.day + 1);
+                  return parsed.isBefore(endOfToday) ? 'Choose a future date.' : null;
+                }),
                 _ExternalField(instructions, 'Additional application instructions', maxLines: 3, isRequired: false),
                 DropdownButtonFormField<String>(
                   value: method,
@@ -1249,7 +1266,7 @@ Future<void> showCreateExternalListingDialog(
                         value: 'website', child: Text('Employer website')),
                     DropdownMenuItem(value: 'email', child: Text('Email')),
                   ],
-                  onChanged: (value) => setDialogState(
+                  onChanged: isSubmitting ? null : (value) => setDialogState(
                       () => method = value ?? 'website'),
                 ),
                 _ExternalField(
@@ -1257,19 +1274,48 @@ Future<void> showCreateExternalListingDialog(
                   method == 'website'
                       ? 'HTTPS application URL'
                       : 'Application email',
+                  validator: (value) {
+                    final text = value?.trim() ?? '';
+                    if (method == 'website') {
+                      final uri = Uri.tryParse(text);
+                      return uri != null && uri.scheme == 'https' && uri.host.contains('.')
+                          ? null
+                          : 'Enter a valid HTTPS URL.';
+                    }
+                    return RegExp(r'^\S+@\S+\.\S+$').hasMatch(text)
+                        ? null
+                        : 'Enter a valid email address.';
+                  },
                 ),
+                if (submitError != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF1F0),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFFECACA)),
+                    ),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(child: SelectableText(submitError!, style: const TextStyle(color: Color(0xFFB42318), fontSize: 12, height: 1.4))),
+                    ]),
+                  ),
+                ],
               ]),
             ),
           ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
+              onPressed: isSubmitting ? null : () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () {
+          FilledButton.icon(
+            onPressed: isSubmitting ? null : () async {
               if (!(formKey.currentState?.validate() ?? false)) return;
-              Navigator.pop(dialogContext, {
+              final payload = <String, dynamic>{
                 'title': title.text.trim(),
                 'companyName': company.text.trim(),
                 'location': location.text.trim(),
@@ -1291,9 +1337,27 @@ Future<void> showCreateExternalListingDialog(
                 if (method == 'email')
                   'applicationEmail': destination.text.trim(),
                 'status': 'published',
+              };
+              setDialogState(() {
+                isSubmitting = true;
+                submitError = null;
               });
+              try {
+                await ref.read(adminRepositoryProvider).createExternalJob(payload);
+                if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+              } catch (error) {
+                if (dialogContext.mounted) {
+                  setDialogState(() {
+                    isSubmitting = false;
+                    submitError = _friendlyError(error);
+                  });
+                }
+              }
             },
-            child: const Text('Publish listing'),
+            icon: isSubmitting
+                ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.publish_outlined),
+            label: Text(isSubmitting ? 'Publishing…' : 'Publish listing'),
           ),
         ],
       ),
@@ -1302,15 +1366,11 @@ Future<void> showCreateExternalListingDialog(
   for (final controller in [title, company, location, description, destination, salaryMin, salaryMax, currency, skills, minExperience, education, industry, workplace, deadline, instructions]) {
     controller.dispose();
   }
-  if (payload == null) return;
-  try {
-    await ref.read(adminRepositoryProvider).createExternalJob(payload);
+  if (created == true) {
     ref.invalidate(adminExternalJobsProvider);
     if (context.mounted) {
       AppToast.success(context, 'External listing published.');
     }
-  } catch (error) {
-    if (context.mounted) AppToast.error(context, _friendlyError(error));
   }
 }
 
