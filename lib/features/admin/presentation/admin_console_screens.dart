@@ -977,6 +977,7 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
                     _ExternalJobAdminCard(
                       job: listing,
                       onShare: () => _shareExternalJob(listing),
+                      onEdit: () => _editExternalJob(listing),
                       onClose: () => _setExternalJobStatus(listing, 'closed'),
                       onDelete: () => _deleteExternalJob(listing)),
                   _PageControls(
@@ -1053,6 +1054,73 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
     final shareUrl = sharedJobUrl(Uri.base, job.id).toString();
     await Clipboard.setData(ClipboardData(text: shareUrl));
     if (mounted) AppToast.success(context, 'Public job link copied.');
+  }
+
+  Future<void> _editExternalJob(AdminJobRecord job) async {
+    final deadline = TextEditingController(
+      text: job.applicationDeadline == null
+          ? ''
+          : '${job.applicationDeadline!.year.toString().padLeft(4, '0')}-${job.applicationDeadline!.month.toString().padLeft(2, '0')}-${job.applicationDeadline!.day.toString().padLeft(2, '0')}',
+    );
+    var clearDeadline = job.applicationDeadline == null;
+    final formKey = GlobalKey<FormState>();
+    final result = await showDialog<({String? deadline, bool clear})>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Edit ${job.title}'),
+          content: SizedBox(
+            width: 440,
+            child: Form(key: formKey, child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextFormField(
+                controller: deadline,
+                enabled: !clearDeadline,
+                validator: (value) => !clearDeadline &&
+                        value != null &&
+                        value.trim().isNotEmpty &&
+                        DateTime.tryParse(value.trim()) == null
+                    ? 'Enter the date as YYYY-MM-DD.'
+                    : null,
+                decoration: const InputDecoration(
+                  labelText: 'Application deadline (YYYY-MM-DD)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: clearDeadline,
+                title: const Text('No application deadline'),
+                controlAffinity: ListTileControlAffinity.leading,
+                onChanged: (value) => setDialogState(
+                    () => clearDeadline = value ?? false),
+              ),
+            ])),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                final value = deadline.text.trim();
+                if (!(formKey.currentState?.validate() ?? false)) return;
+                Navigator.pop(dialogContext, (deadline: value.isEmpty ? null : value, clear: clearDeadline));
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    deadline.dispose();
+    if (result == null) return;
+    try {
+      await ref.read(adminRepositoryProvider).updateExternalJob(job.id, {
+        'applicationDeadline': result.clear ? null : result.deadline,
+      });
+      ref.invalidate(adminExternalJobsProvider((page: _page, search: _search.text.trim())));
+      if (mounted) AppToast.success(context, result.clear ? 'Deadline removed.' : 'Deadline updated.');
+    } catch (error) {
+      if (mounted) AppToast.error(context, _friendlyError(error));
+    }
   }
 
   Future<void> _setExternalJobStatus(AdminJobRecord job, String status) async {
@@ -1247,9 +1315,10 @@ Future<void> showCreateExternalListingDialog(
 }
 
 class _ExternalJobAdminCard extends StatelessWidget {
-  const _ExternalJobAdminCard({required this.job, required this.onShare, required this.onClose, required this.onDelete});
+  const _ExternalJobAdminCard({required this.job, required this.onShare, required this.onEdit, required this.onClose, required this.onDelete});
   final AdminJobRecord job;
   final VoidCallback onShare;
+  final VoidCallback onEdit;
   final VoidCallback onClose;
   final VoidCallback onDelete;
 
@@ -1261,6 +1330,7 @@ class _ExternalJobAdminCard extends StatelessWidget {
     trailing: _StatusPill(text: job.status),
     footer: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
       const Text('Candidates apply directly to the employer.', style: TextStyle(fontSize: 12, color: BrandColors.muted)),
+      TextButton.icon(onPressed: onEdit, icon: const Icon(Icons.edit_outlined), label: const Text('Edit deadline')),
       if (job.status == 'published') TextButton.icon(onPressed: onShare, icon: const Icon(Icons.share_outlined), label: const Text('Share job')),
       if (job.status == 'published') TextButton(onPressed: onClose, child: const Text('Close listing')),
       IconButton(tooltip: 'Remove listing', onPressed: onDelete, icon: const Icon(Icons.delete_outline)),
