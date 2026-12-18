@@ -48,6 +48,7 @@ class AdminJobRecord {
     this.linkedInPromotionError,
     required this.createdAt,
     this.applicantCount = 0,
+    this.applicationDeadline,
   });
 
   final String id;
@@ -60,6 +61,7 @@ class AdminJobRecord {
   final String? linkedInPromotionError;
   final DateTime? createdAt;
   final int applicantCount;
+  final DateTime? applicationDeadline;
 
   factory AdminJobRecord.fromJson(Map<String, dynamic> json) {
     final company = json['companyId'] ?? json['company'];
@@ -81,6 +83,9 @@ class AdminJobRecord {
         (json['createdAt'] ?? json['publishedAt'] ?? '').toString(),
       ),
       applicantCount: (json['applicantCount'] as num?)?.toInt() ?? 0,
+      applicationDeadline: DateTime.tryParse(
+        (json['applicationDeadline'] ?? '').toString(),
+      ),
     );
   }
 }
