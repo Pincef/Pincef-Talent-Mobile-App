@@ -721,9 +721,47 @@ class AdminRepository {
       return body is Map && body.containsKey('data') ? body['data'] : body;
     } on DioException catch (error) {
       final body = error.response?.data;
-      final message = body is Map ? body['message'] ?? body['error'] : null;
-      throw Exception(message?.toString() ??
-          'Admin data could not be loaded. Check that the admin API is connected.');
+      final status = error.response?.statusCode;
+      if (status == 401) {
+        throw Exception('Your admin session is missing or expired. Sign in again, then retry.');
+      }
+      if (status == 403) {
+        throw Exception('This account is signed in but does not have admin access.');
+      }
+      if (status == 404) {
+        throw Exception('The admin endpoint was not found. The backend deployment may be out of date.');
+      }
+
+      if (body is Map) {
+        final details = body['details'];
+        if (details is List && details.isNotEmpty) {
+          final problems = details.whereType<Map>().map((detail) {
+            final field = (detail['path'] ?? '').toString();
+            final message = (detail['message'] ?? '').toString();
+            return field.isEmpty ? message : '$field: $message';
+          }).where((message) => message.isNotEmpty).toList();
+          if (problems.isNotEmpty) {
+            throw Exception('${body['error'] ?? 'Validation failed'}: ${problems.join('; ')}');
+          }
+        }
+        final message = body['message'] ?? body['error'];
+        if (message is String && message.trim().isNotEmpty) {
+          throw Exception(message.trim());
+        }
+      }
+
+      if (error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout ||
+          error.type == DioExceptionType.sendTimeout) {
+        throw Exception('The admin API took too long to respond. Please retry.');
+      }
+      if (error.type == DioExceptionType.connectionError) {
+        throw Exception('Could not connect to the admin API. It may be starting up; retry in a moment.');
+      }
+      if (status != null && status >= 500) {
+        throw Exception('The server encountered an error (HTTP $status). Please retry; if it continues, share this status with support.');
+      }
+      throw Exception('Admin request failed${status == null ? '' : ' (HTTP $status)'}. Please retry.');
     }
   }
 }
