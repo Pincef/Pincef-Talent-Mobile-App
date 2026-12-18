@@ -11,9 +11,3 @@
 
 [build.environment]
   FLUTTER_VERSION = "3.44.6"   # replace with the output of `flutter --version` on your machine
-
-# SPA routing so deep links and refreshes don't 404
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200

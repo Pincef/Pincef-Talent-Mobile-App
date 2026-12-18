@@ -286,6 +286,8 @@ class _Body extends StatelessWidget {
                         isRecruiter: isRecruiter,
                         jobId: jobId,
                         isWide: isWide,
+                        externalApplicationDetails: externalApplicationDetails,
+                        applicationDetailsLoading: applicationDetailsLoading,
                         onEdit: onEdit),
                     if (isRecruiter) ...[
                       const SizedBox(height: 18),
@@ -466,11 +468,15 @@ class _Header extends StatelessWidget {
       required this.isRecruiter,
       required this.jobId,
       required this.isWide,
+      this.externalApplicationDetails,
+      this.applicationDetailsLoading = false,
       required this.onEdit});
   final JobDetail job;
   final bool isRecruiter;
   final String jobId;
   final bool isWide;
+  final Map<String, dynamic>? externalApplicationDetails;
+  final bool applicationDetailsLoading;
   final VoidCallback onEdit;
 
   @override
