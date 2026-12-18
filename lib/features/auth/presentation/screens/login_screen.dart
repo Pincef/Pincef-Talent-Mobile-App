@@ -129,7 +129,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _continueWithGoogle() async {
-    final uri = ref.read(authRepositoryProvider).googleOAuthUrl();
+    final uri = ref.read(authRepositoryProvider).googleOAuthUrl(
+      returnTo: safeSharedJobDestination(widget.returnTo),
+    );
     if (!await launchUrl(uri, mode: LaunchMode.platformDefault)) {
       if (mounted) AppToast.error(context, 'Could not open Google sign-in.');
     }
