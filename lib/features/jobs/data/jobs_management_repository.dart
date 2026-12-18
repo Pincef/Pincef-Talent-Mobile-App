@@ -198,11 +198,27 @@ class JobManagementRepository {
   }
 
   Future<JobDetail> getPublicJobDetail(String jobId) {
-    return _request(
-      () => _dio.get('/jobs/public/$jobId',
-          options: Options(extra: {'skipAuth': true})),
-      (data) => JobDetail.fromApiJson(data as Map<String, dynamic>),
-    );
+    return _getPublicJobDetailWithRetry(jobId);
+  }
+
+  Future<JobDetail> _getPublicJobDetailWithRetry(String jobId) async {
+    for (var attempt = 0; attempt < 4; attempt++) {
+      try {
+        return await _request(
+          () => _dio.get('/jobs/public/$jobId',
+              options: Options(extra: {'skipAuth': true})),
+          (data) => JobDetail.fromApiJson(data as Map<String, dynamic>),
+        );
+      } catch (error) {
+        final message = error.toString().toLowerCase();
+        final transient = message.contains('timed out') ||
+            message.contains('could not connect') ||
+            message.contains('connection error');
+        if (!transient || attempt == 3) rethrow;
+        await Future<void>.delayed(Duration(seconds: 2 * (attempt + 1)));
+      }
+    }
+    throw StateError('Public job could not be loaded');
   }
 
   Future<Map<String, dynamic>> getExternalApplicationDetails(String jobId) =>
