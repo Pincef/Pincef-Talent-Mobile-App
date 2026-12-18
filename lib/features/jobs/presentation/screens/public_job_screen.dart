@@ -32,16 +32,34 @@ class PublicJobScreen extends ConsumerWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 820),
             child: jobAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => _PublicState(
-                title: 'Job unavailable',
-                message: 'This job link may be invalid or no longer active.',
-                action: TextButton(
-                  onPressed: () =>
-                      ref.invalidate(publicJobDetailProvider(jobId)),
-                  child: const Text('Try again'),
-                ),
+              loading: () => const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 14),
+                  Text(
+                    'Loading job details. The first load can take a little longer.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: BrandColors.muted),
+                  ),
+                ],
               ),
+              error: (error, _) {
+                final message = error.toString().toLowerCase();
+                final mayBeWaking = message.contains('timed out') ||
+                    message.contains('could not connect') ||
+                    message.contains('connection error');
+                return _PublicState(
+                  title: mayBeWaking ? 'Job is taking longer to load' : 'Job unavailable',
+                  message: mayBeWaking
+                      ? 'The service may be starting up. We tried again automatically; please try once more.'
+                      : 'This job link may be invalid or no longer accepting applications.',
+                  action: TextButton(
+                    onPressed: () => ref.invalidate(publicJobDetailProvider(jobId)),
+                    child: const Text('Try again'),
+                  ),
+                );
+              },
               data: (job) => job.status != JobBackendStatus.published
                   ? const _PublicState(
                       title: 'Job unavailable',
