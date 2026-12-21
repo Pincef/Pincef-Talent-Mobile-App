@@ -1247,7 +1247,23 @@ Future<void> showCreateExternalListingDialog(
                 _ExternalField(minExperience, 'Minimum years of experience', isRequired: false),
                 _ExternalField(education, 'Education level', isRequired: false),
                 _ExternalField(industry, 'Industry', isRequired: false),
-                _ExternalField(workplace, 'Workplace type (remote, hybrid, on_site)', isRequired: false),
+                DropdownButtonFormField<String>(
+                  value: workplace.text.isEmpty ? null : workplace.text,
+                  decoration: const InputDecoration(
+                    labelText: 'Work arrangement',
+                    helperText: 'Choose where this role is performed.',
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'remote', child: Text('Remote')),
+                    DropdownMenuItem(value: 'hybrid', child: Text('Hybrid')),
+                    DropdownMenuItem(value: 'on_site', child: Text('On-site')),
+                  ],
+                  onChanged: isSubmitting
+                      ? null
+                      : (value) => setDialogState(
+                            () => workplace.text = value ?? '',
+                          ),
+                ),
                 _ExternalField(deadline, 'Application deadline (YYYY-MM-DD)', isRequired: false, validator: (value) {
                   if (value == null || value.trim().isEmpty) return null;
                   final parsed = DateTime.tryParse(value.trim());
