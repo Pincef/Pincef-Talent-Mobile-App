@@ -124,9 +124,7 @@ class PublicJobScreen extends ConsumerWidget {
                         ).toString());
                       },
                       applyLabel: job.isExternal
-                          ? !candidate
-                              ? 'Apply now · Sign up required'
-                              : 'Apply now'
+                          ? 'Apply now'
                           : user == null
                           ? 'Click to apply'
                           : user.role == UserRole.candidate
@@ -395,28 +393,12 @@ class _PublicJobContent extends StatelessWidget {
                             color: BrandColors.muted,
                             height: 1.7)),
                   ])),
-              if (job.isExternal) ...[
+              if (job.isExternal && canViewApplicationDetails) ...[
                 const SizedBox(height: 14),
                 _Card(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const _SectionTitle('How to apply'),
                   const SizedBox(height: 10),
-                  if (!canViewApplicationDetails) ...[
-                    const Text(
-                      'Sign up as a candidate to see the application instructions and the employer’s application email or link.',
-                      style: TextStyle(fontSize: 14, color: BrandColors.muted, height: 1.6),
-                    ),
-                    if (showAccountOptions && onSignUp != null) ...[
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: onSignUp,
-                        icon: const Icon(Icons.person_add_alt_1_rounded),
-                        label: const Text('Create candidate account'),
-                      ),
-                      TextButton(onPressed: onSignIn, child: const Text('Already have an account? Sign in')),
-                    ],
-                    if (!showAccountOptions)
-                      const Text('Sign in with a candidate account to view application details.', style: TextStyle(color: BrandColors.muted)),
-                  ] else if (applicationDetailsLoading) ...[
+                  if (applicationDetailsLoading) ...[
                     const Text('Loading application details…', style: TextStyle(color: BrandColors.muted)),
                   ] else if (externalApplicationDetails != null) ...[
                     Text(
@@ -453,6 +435,11 @@ class _PublicJobContent extends StatelessWidget {
                     icon: const Icon(Icons.send_outlined, size: 17),
                     label: Text(applyLabel),
                   ),
+                  if (showAccountOptions && job.isExternal)
+                    TextButton(
+                      onPressed: onSignIn,
+                      child: const Text('Already have an account? Sign in'),
+                    ),
                   if (showAccountOptions && !job.isExternal) ...[
                     const Text('or', style: TextStyle(color: BrandColors.muted, fontSize: 12)),
                     TextButton(onPressed: onSignIn, child: const Text('Sign in')),
