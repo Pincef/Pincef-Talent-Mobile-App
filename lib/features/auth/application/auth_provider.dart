@@ -215,8 +215,12 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>(
 Future<void> requestEmailVerification({
   required String email,
   required Dio dio,
+  String? returnTo,
 }) async {
-  await dio.post('/auth/verify-email', data: {'email': email});
+  await dio.post('/auth/verify-email', data: {
+    'email': email,
+    if (returnTo != null) 'returnTo': returnTo,
+  });
 }
 
 Future<void> completeEmailVerification({
