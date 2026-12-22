@@ -1212,70 +1212,8 @@ class _AdminJobsScreenState extends ConsumerState<AdminJobsScreen> {
   }
 
   Future<void> _editExternalJob(AdminJobRecord job) async {
-    final deadline = TextEditingController(
-      text: job.applicationDeadline == null
-          ? ''
-          : '${job.applicationDeadline!.year.toString().padLeft(4, '0')}-${job.applicationDeadline!.month.toString().padLeft(2, '0')}-${job.applicationDeadline!.day.toString().padLeft(2, '0')}',
-    );
-    var clearDeadline = job.applicationDeadline == null;
-    final formKey = GlobalKey<FormState>();
-    final result = await showDialog<({String? deadline, bool clear})>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text('Edit ${job.title}'),
-          content: SizedBox(
-            width: 440,
-            child: Form(key: formKey, child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextFormField(
-                controller: deadline,
-                enabled: !clearDeadline,
-                validator: (value) => !clearDeadline &&
-                        value != null &&
-                        value.trim().isNotEmpty &&
-                        DateTime.tryParse(value.trim()) == null
-                    ? 'Enter the date as YYYY-MM-DD.'
-                    : null,
-                decoration: const InputDecoration(
-                  labelText: 'Application deadline (YYYY-MM-DD)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: clearDeadline,
-                title: const Text('No application deadline'),
-                controlAffinity: ListTileControlAffinity.leading,
-                onChanged: (value) => setDialogState(
-                    () => clearDeadline = value ?? false),
-              ),
-            ])),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () {
-                final value = deadline.text.trim();
-                if (!(formKey.currentState?.validate() ?? false)) return;
-                Navigator.pop(dialogContext, (deadline: value.isEmpty ? null : value, clear: clearDeadline));
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
-    );
-    deadline.dispose();
-    if (result == null) return;
-    try {
-      await ref.read(adminRepositoryProvider).updateExternalJob(job.id, {
-        'applicationDeadline': result.clear ? null : result.deadline,
-      });
-      ref.invalidate(adminExternalJobsProvider((page: _page, search: _search.text.trim())));
-      if (mounted) AppToast.success(context, result.clear ? 'Deadline removed.' : 'Deadline updated.');
-    } catch (error) {
-      if (mounted) AppToast.error(context, _friendlyError(error));
-    }
+    await showCreateExternalListingDialog(context, ref, existing: job);
+    ref.invalidate(adminExternalJobsProvider((page: _page, search: _search.text.trim())));
   }
 
   Future<void> _setExternalJobStatus(AdminJobRecord job, String status) async {
@@ -1330,24 +1268,24 @@ class _ExternalField extends StatelessWidget {
 
 /// Shared admin action used by the Jobs page and the shell's primary button.
 Future<void> showCreateExternalListingDialog(
-    BuildContext context, WidgetRef ref) async {
-  final title = TextEditingController();
-  final company = TextEditingController();
-  final location = TextEditingController();
-  final description = TextEditingController();
-  final destination = TextEditingController();
-  final salaryMin = TextEditingController();
-  final salaryMax = TextEditingController();
-  final currency = TextEditingController(text: 'NGN');
-  final skills = TextEditingController();
-  final minExperience = TextEditingController();
-  final education = TextEditingController();
-  final industry = TextEditingController();
-  final workplace = TextEditingController();
-  final deadline = TextEditingController();
-  final instructions = TextEditingController();
-  var method = 'website';
-  var employment = 'full_time';
+    BuildContext context, WidgetRef ref, {AdminJobRecord? existing}) async {
+  final title = TextEditingController(text: existing?.title ?? '');
+  final company = TextEditingController(text: existing?.companyName ?? '');
+  final location = TextEditingController(text: existing?.location ?? '');
+  final description = TextEditingController(text: existing?.description ?? '');
+  final destination = TextEditingController(text: existing?.applicationMethod == 'email' ? existing?.applicationEmail : existing?.applicationUrl);
+  final salaryMin = TextEditingController(text: existing?.minSalary?.toString() ?? '');
+  final salaryMax = TextEditingController(text: existing?.maxSalary?.toString() ?? '');
+  final currency = TextEditingController(text: existing?.currency ?? 'NGN');
+  final skills = TextEditingController(text: existing?.requiredSkills.join(', ') ?? '');
+  final minExperience = TextEditingController(text: existing?.minYearsOfExperience ?? '');
+  final education = TextEditingController(text: existing?.educationLevel ?? '');
+  final industry = TextEditingController(text: existing?.industry ?? '');
+  final workplace = TextEditingController(text: existing?.workplaceType ?? '');
+  final deadline = TextEditingController(text: existing?.applicationDeadline == null ? '' : DateFormat('yyyy-MM-dd').format(existing!.applicationDeadline!));
+  final instructions = TextEditingController(text: existing?.applicationInstructions ?? '');
+  var method = existing?.applicationMethod ?? 'website';
+  var employment = existing?.employmentType ?? 'full_time';
   var isSubmitting = false;
   String? submitError;
   final formKey = GlobalKey<FormState>();
@@ -1355,7 +1293,7 @@ Future<void> showCreateExternalListingDialog(
     context: context,
     builder: (dialogContext) => StatefulBuilder(
       builder: (context, setDialogState) => AlertDialog(
-        title: const Text('Create external job listing'),
+        title: Text(existing == null ? 'Create external job listing' : 'Edit external job listing'),
         content: SizedBox(
           width: 520,
           child: SingleChildScrollView(
@@ -1507,14 +1445,18 @@ Future<void> showCreateExternalListingDialog(
                   'applicationUrl': destination.text.trim(),
                 if (method == 'email')
                   'applicationEmail': destination.text.trim(),
-                'status': 'published',
+                'status': existing?.status ?? 'published',
               };
               setDialogState(() {
                 isSubmitting = true;
                 submitError = null;
               });
               try {
-                await ref.read(adminRepositoryProvider).createExternalJob(payload);
+                if (existing == null) {
+                  await ref.read(adminRepositoryProvider).createExternalJob(payload);
+                } else {
+                  await ref.read(adminRepositoryProvider).updateExternalJob(existing.id, payload);
+                }
                 if (dialogContext.mounted) Navigator.pop(dialogContext, true);
               } catch (error) {
                 if (dialogContext.mounted) {
@@ -1527,8 +1469,8 @@ Future<void> showCreateExternalListingDialog(
             },
             icon: isSubmitting
                 ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Icon(Icons.publish_outlined),
-            label: Text(isSubmitting ? 'Publishing…' : 'Publish listing'),
+                : Icon(existing == null ? Icons.publish_outlined : Icons.save_outlined),
+            label: Text(isSubmitting ? (existing == null ? 'Publishing…' : 'Saving…') : (existing == null ? 'Publish listing' : 'Save changes')),
           ),
         ],
       ),
@@ -1540,7 +1482,7 @@ Future<void> showCreateExternalListingDialog(
   if (created == true) {
     ref.invalidate(adminExternalJobsProvider);
     if (context.mounted) {
-      AppToast.success(context, 'External listing published.');
+      AppToast.success(context, existing == null ? 'External listing published.' : 'External listing updated.');
     }
   }
 }
@@ -1561,7 +1503,7 @@ class _ExternalJobAdminCard extends StatelessWidget {
     trailing: _StatusPill(text: job.status),
     footer: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
       const Text('Candidates apply directly to the employer.', style: TextStyle(fontSize: 12, color: BrandColors.muted)),
-      TextButton.icon(onPressed: onEdit, icon: const Icon(Icons.edit_outlined), label: const Text('Edit deadline')),
+      TextButton.icon(onPressed: onEdit, icon: const Icon(Icons.edit_outlined), label: const Text('Edit listing')),
       if (job.status == 'published') TextButton.icon(onPressed: onShare, icon: const Icon(Icons.share_outlined), label: const Text('Share job')),
       if (job.status == 'published') TextButton(onPressed: onClose, child: const Text('Close listing')),
       IconButton(tooltip: 'Remove listing', onPressed: onDelete, icon: const Icon(Icons.delete_outline)),
