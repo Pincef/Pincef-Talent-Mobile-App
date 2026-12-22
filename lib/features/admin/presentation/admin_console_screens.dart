@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:talentbridge/core/theme/brand_color.dart';
 import 'package:talentbridge/core/widgets/app_toast.dart';
@@ -200,6 +201,15 @@ class AdminOverviewScreen extends ConsumerWidget {
               )
             else
               const _LoadingState(),
+            if (overview.hasValue) ...[
+              const SizedBox(height: 16),
+              _RegistrationTrendCard(
+                total: overview.value!.registrationsTotal,
+                thisWeek: overview.value!.registrationsThisWeek,
+                lastWeek: overview.value!.registrationsLastWeek,
+                weeks: overview.value!.weeklyRegistrations,
+              ),
+            ],
             const SizedBox(height: 28),
             const _AdminSectionHeading(
                 title: 'Admin tools',
@@ -218,6 +228,151 @@ class AdminOverviewScreen extends ConsumerWidget {
       }),
     );
   }
+}
+
+class _RegistrationTrendCard extends StatelessWidget {
+  const _RegistrationTrendCard({
+    required this.total,
+    required this.thisWeek,
+    required this.lastWeek,
+    required this.weeks,
+  });
+
+  final int total;
+  final int thisWeek;
+  final int lastWeek;
+  final List<AdminWeeklyRegistration> weeks;
+
+  @override
+  Widget build(BuildContext context) {
+    const recruiterColor = BrandColors.orange;
+    const candidateColor = Color(0xFF625BCE);
+    final maxCount = weeks.fold<int>(0, (value, week) =>
+        week.total > value ? week.total : value);
+    final change = thisWeek - lastWeek;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE8EBF1)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 12,
+          spacing: 16,
+          children: [
+            const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('New registrations', style: TextStyle(
+                color: BrandColors.navy, fontSize: 16, fontWeight: FontWeight.w800)),
+              SizedBox(height: 3),
+              Text('Candidates and recruiters · Monday–Sunday, Nigeria time',
+                style: TextStyle(color: BrandColors.muted, fontSize: 11.5)),
+            ]),
+            Text('$total registered', style: const TextStyle(
+              color: BrandColors.navy, fontWeight: FontWeight.w700, fontSize: 13)),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Wrap(spacing: 24, runSpacing: 8, children: [
+          _RegistrationStat(label: 'This week', value: thisWeek),
+          _RegistrationStat(label: 'Last week', value: lastWeek),
+          Text(
+            change == 0 ? 'No change from last week' :
+              '${change > 0 ? '+' : ''}$change from last week',
+            style: TextStyle(
+              color: change >= 0 ? const Color(0xFF23845B) : const Color(0xFFB54745),
+              fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        ]),
+        const SizedBox(height: 18),
+        SizedBox(
+          height: 142,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            for (final week in weeks)
+              Expanded(
+                child: Tooltip(
+                  message: '${DateFormat.yMMMd().format(week.weekStart.toLocal())}\n'
+                      '${week.candidates} candidates · ${week.recruiters} recruiters',
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                      Text('${week.total}', style: const TextStyle(
+                        color: BrandColors.navy, fontSize: 10, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 4),
+                      SizedBox(
+                        height: 94,
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Container(
+                            width: 18,
+                            height: maxCount == 0
+                                ? 3
+                                : (week.total / maxCount * 86).clamp(3, 86).toDouble(),
+                            decoration: BoxDecoration(
+                              color: week.total == 0 ? const Color(0xFFE8EBF1) : null,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: week.total == 0 ? null : Column(
+                              children: [
+                                if (week.candidates > 0)
+                                  Expanded(flex: week.candidates, child: Container(color: candidateColor)),
+                                if (week.recruiters > 0)
+                                  Expanded(flex: week.recruiters, child: Container(color: recruiterColor)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(DateFormat.Md().format(week.weekStart.toLocal()),
+                        maxLines: 1, style: const TextStyle(color: BrandColors.muted, fontSize: 9)),
+                    ]),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        Wrap(spacing: 16, runSpacing: 6, children: [
+          _RegistrationLegend(color: candidateColor, label: 'Candidates'),
+          _RegistrationLegend(color: recruiterColor, label: 'Recruiters'),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _RegistrationStat extends StatelessWidget {
+  const _RegistrationStat({required this.label, required this.value});
+  final String label;
+  final int value;
+
+  @override
+  Widget build(BuildContext context) => RichText(text: TextSpan(
+    style: const TextStyle(color: BrandColors.muted, fontSize: 12),
+    children: [
+      TextSpan(text: '$label  ', style: const TextStyle(fontWeight: FontWeight.w600)),
+      TextSpan(text: '$value', style: const TextStyle(color: BrandColors.navy, fontWeight: FontWeight.w800)),
+    ],
+  ));
+}
+
+class _RegistrationLegend extends StatelessWidget {
+  const _RegistrationLegend({required this.color, required this.label});
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+    Container(width: 9, height: 9, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+    const SizedBox(width: 6),
+    Text(label, style: const TextStyle(color: BrandColors.muted, fontSize: 11)),
+  ]);
 }
 
 class _AdminMetricCard extends StatelessWidget {
