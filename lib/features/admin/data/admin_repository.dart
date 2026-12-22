@@ -109,10 +109,16 @@ class AdminOverviewMetrics {
     required this.upcomingRenewals,
     required this.plans,
     required this.webhookEvents,
+    required this.registrationsTotal,
+    required this.registrationsThisWeek,
+    required this.registrationsLastWeek,
+    required this.weeklyRegistrations,
   });
   final int users, recruiters, candidates, companies, jobs, activeJobs;
   final int applications, activeSubscriptions, pastDueSubscriptions;
   final int upcomingRenewals, plans, webhookEvents;
+  final int registrationsTotal, registrationsThisWeek, registrationsLastWeek;
+  final List<AdminWeeklyRegistration> weeklyRegistrations;
 
   factory AdminOverviewMetrics.fromJson(Map<String, dynamic> json) =>
       AdminOverviewMetrics(
@@ -128,8 +134,42 @@ class AdminOverviewMetrics {
         upcomingRenewals: _number(json['upcomingRenewals']),
         plans: _number(json['plans']),
         webhookEvents: _number(json['webhookEvents']),
+        registrationsTotal: _number(_adminMap(json['registrations'])['total']),
+        registrationsThisWeek: _number(_adminMap(json['registrations'])['thisWeek']),
+        registrationsLastWeek: _number(_adminMap(json['registrations'])['lastWeek']),
+        weeklyRegistrations: _adminList(_adminMap(json['registrations'])['weekly'])
+            .map(AdminWeeklyRegistration.fromJson)
+            .toList(growable: false),
       );
 }
+
+class AdminWeeklyRegistration {
+  const AdminWeeklyRegistration({
+    required this.weekStart,
+    required this.candidates,
+    required this.recruiters,
+  });
+
+  final DateTime weekStart;
+  final int candidates;
+  final int recruiters;
+  int get total => candidates + recruiters;
+
+  factory AdminWeeklyRegistration.fromJson(Map<String, dynamic> json) =>
+      AdminWeeklyRegistration(
+        weekStart: DateTime.tryParse((json['weekStart'] ?? '').toString()) ??
+            DateTime.fromMillisecondsSinceEpoch(0),
+        candidates: _number(json['candidates']),
+        recruiters: _number(json['recruiters']),
+      );
+}
+
+Map<String, dynamic> _adminMap(dynamic value) =>
+    value is Map ? Map<String, dynamic>.from(value) : const {};
+
+List<Map<String, dynamic>> _adminList(dynamic value) => value is List
+    ? value.whereType<Map>().map(Map<String, dynamic>.from).toList()
+    : const [];
 
 int _number(dynamic value) =>
     value is num ? value.toInt() : int.tryParse('$value') ?? 0;
@@ -301,7 +341,18 @@ class AdminRepository {
           pastDueSubscriptions: 1,
           upcomingRenewals: 2,
           plans: 4,
-          webhookEvents: 16);
+          webhookEvents: 16,
+          registrationsTotal: _demoUsers.length,
+          registrationsThisWeek: 3,
+          registrationsLastWeek: 2,
+          weeklyRegistrations: List.generate(
+            12,
+            (index) => AdminWeeklyRegistration(
+              weekStart: DateTime.now().subtract(Duration(days: (11 - index) * 7)),
+              candidates: index % 4 + 1,
+              recruiters: index % 3,
+            ),
+          ));
     }
     final data = await _request(() => _dio.get('/admin/overview'));
     return AdminOverviewMetrics.fromJson(
