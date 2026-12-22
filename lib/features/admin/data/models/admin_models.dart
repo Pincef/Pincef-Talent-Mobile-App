@@ -49,6 +49,20 @@ class AdminJobRecord {
     required this.createdAt,
     this.applicantCount = 0,
     this.applicationDeadline,
+    this.description = '',
+    this.employmentType = 'full_time',
+    this.requiredSkills = const [],
+    this.minYearsOfExperience = '',
+    this.educationLevel = '',
+    this.industry = '',
+    this.workplaceType = '',
+    this.minSalary,
+    this.maxSalary,
+    this.currency = 'NGN',
+    this.applicationMethod = 'website',
+    this.applicationUrl = '',
+    this.applicationEmail = '',
+    this.applicationInstructions = '',
   });
 
   final String id;
@@ -62,6 +76,12 @@ class AdminJobRecord {
   final DateTime? createdAt;
   final int applicantCount;
   final DateTime? applicationDeadline;
+  final String description, employmentType, minYearsOfExperience;
+  final String educationLevel, industry, workplaceType, currency;
+  final String applicationMethod, applicationUrl, applicationEmail;
+  final String applicationInstructions;
+  final List<String> requiredSkills;
+  final num? minSalary, maxSalary;
 
   factory AdminJobRecord.fromJson(Map<String, dynamic> json) {
     final company = json['companyId'] ?? json['company'];
@@ -86,6 +106,21 @@ class AdminJobRecord {
       applicationDeadline: DateTime.tryParse(
         (json['applicationDeadline'] ?? '').toString(),
       ),
+      description: (json['description'] ?? '').toString(),
+      employmentType: (json['employmentType'] ?? 'full_time').toString(),
+      requiredSkills: (json['requiredSkills'] as List? ?? const [])
+          .map((value) => value.toString()).toList(growable: false),
+      minYearsOfExperience: (json['minYearsOfExperience'] ?? '').toString(),
+      educationLevel: (json['educationLevel'] ?? '').toString(),
+      industry: (json['industry'] ?? '').toString(),
+      workplaceType: (json['workplaceType'] ?? '').toString(),
+      minSalary: json['minSalary'] as num?,
+      maxSalary: json['maxSalary'] as num?,
+      currency: (json['currency'] ?? 'NGN').toString(),
+      applicationMethod: (json['applicationMethod'] ?? 'website').toString(),
+      applicationUrl: (json['applicationUrl'] ?? '').toString(),
+      applicationEmail: (json['applicationEmail'] ?? '').toString(),
+      applicationInstructions: (json['applicationInstructions'] ?? '').toString(),
     );
   }
 }
