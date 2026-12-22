@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:talentbridge/core/network/dio_client.dart';
+import 'package:talentbridge/core/router/return_destination.dart';
 import '../../application/auth_provider.dart';
 
 class VerifyEmailScreen extends ConsumerStatefulWidget {
@@ -83,7 +84,11 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
       _error = null;
     });
     try {
-      await requestEmailVerification(email: _email, dio: ref.read(dioProvider));
+      await requestEmailVerification(
+        email: _email,
+        dio: ref.read(dioProvider),
+        returnTo: safeSharedJobDestination(widget.returnTo),
+      );
       if (!mounted) return;
       _startCooldown();
       ScaffoldMessenger.of(context).showSnackBar(
