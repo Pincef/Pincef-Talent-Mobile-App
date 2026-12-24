@@ -5,6 +5,7 @@
   "assets": {
     "directory": "./build/web",
     "binding": "ASSETS",
+    "run_worker_first": ["/shared/jobs/*"],
     "not_found_handling": "404-page"
   }
 }
