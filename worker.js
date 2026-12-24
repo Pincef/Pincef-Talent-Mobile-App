@@ -1,25 +1,24 @@
+import { jobPreviewResponse, sharedJobId } from './server/job-preview.mjs';
+
 export default {
   async fetch(request, env) {
-    const response = await env.ASSETS.fetch(request);
-    const acceptsHtml = request.headers.get('Accept')?.includes('text/html');
-
-    // Let real files, non-page requests, and missing assets keep their normal
-    // responses. Browser navigation to a client-side route loads Flutter's
-    // entry point without a redirect rule that can loop on /index.html.
-    if (
-      response.status !== 404 ||
-      !acceptsHtml ||
-      (request.method !== 'GET' && request.method !== 'HEAD')
-    ) {
-      return response;
+    const id = sharedJobId(new URL(request.url).pathname);
+    if (id && (request.method === 'GET' || request.method === 'HEAD')) {
+      return jobPreviewResponse(request, id, {
+        apiBase: env.API_BASE_URL,
+        imageUrl: env.JOB_PREVIEW_IMAGE_URL,
+      });
     }
 
-    const indexUrl = new URL('/index.html', request.url);
-    return env.ASSETS.fetch(
-      new Request(indexUrl, {
-        method: request.method,
-        headers: request.headers,
-      }),
-    );
+    const response = await env.ASSETS.fetch(request);
+    const acceptsHtml = request.headers.get('Accept')?.includes('text/html');
+    if (response.status !== 404 || !acceptsHtml ||
+        (request.method !== 'GET' && request.method !== 'HEAD')) {
+      return response;
+    }
+    return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), {
+      method: request.method,
+      headers: request.headers,
+    }));
   },
 };
