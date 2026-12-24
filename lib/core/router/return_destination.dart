@@ -46,12 +46,19 @@ String? paymentCheckoutDestination(Uri browserUri) {
   }).toString();
 }
 
-/// Builds an external URL using Flutter's default hash based web routing.
-Uri sharedJobUrl(Uri currentUri, String jobId) => Uri(
-      scheme: currentUri.scheme,
-      userInfo: currentUri.userInfo,
-      host: currentUri.host,
-      port: currentUri.hasPort ? currentUri.port : null,
-      path: '/',
-      fragment: '/shared/jobs/$jobId',
-    );
+/// Path-based links allow the hosting layer to render job-specific metadata.
+Uri sharedJobUrl(Uri currentUri, String jobId) {
+  const configuredOrigin = String.fromEnvironment(
+    'SHARE_BASE_URL',
+    defaultValue: 'https://pinceftalentbridge.com',
+  );
+  final origin = currentUri.scheme == 'http' || currentUri.scheme == 'https'
+      ? currentUri
+      : Uri.parse(configuredOrigin);
+  return Uri(
+    scheme: origin.scheme,
+    host: origin.host,
+    port: origin.hasPort ? origin.port : null,
+    pathSegments: ['shared', 'jobs', jobId],
+  );
+}
