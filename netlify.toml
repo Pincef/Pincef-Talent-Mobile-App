@@ -11,3 +11,9 @@
 
 [build.environment]
   FLUTTER_VERSION = "3.44.6"   # replace with the output of `flutter --version` on your machine
+
+[[redirects]]
+  from = "/shared/jobs/:id"
+  to = "/.netlify/functions/job-preview?id=:id"
+  status = 200
+  force = true
