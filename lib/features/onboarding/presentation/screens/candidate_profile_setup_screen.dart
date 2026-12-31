@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/theme/brand_color.dart';
 import '../../../../core/router/return_destination.dart';
+import '../../../../core/analytics/tracking_service.dart';
 import '../../../../core/theme/auth_form_style.dart';
 import '../../../../core/widgets/brand_footer.dart';
 import '../../../../core/widgets/brand_header.dart';
@@ -222,6 +223,11 @@ class _CandidateProfileSetupScreenState
     if (!mounted) return;
 
     if (success) {
+      await ref.read(trackingServiceProvider).track(
+        event: 'candidate.profile_completed',
+        category: 'profile',
+        surface: '/candidate-profile-setup',
+      );
       AppToast.success(context, 'Profile completed successfully.');
       final saved = ref.read(profileSetupProvider);
       final complete = saved.fullName.trim().isNotEmpty &&
