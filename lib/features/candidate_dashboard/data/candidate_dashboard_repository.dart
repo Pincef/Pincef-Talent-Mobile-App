@@ -26,7 +26,7 @@ class CandidateDashboardRepository {
     final responses = await Future.wait([
       _loadCandidateProfile(),
       _dio.get('/applications/me', queryParameters: {'limit': 100}),
-      _dio.get('/jobs', queryParameters: {'page': 1, 'limit': 6}),
+      _dio.get('/candidate-profile/recommendations'),
     ]);
     final profile = _object(_payload(responses[0].data));
     final applicationsPayload = _payload(responses[1].data);
@@ -103,16 +103,18 @@ class CandidateDashboardRepository {
           ? 'Salary not disclosed'
           : '$currency ${min ?? ''}${min != null && max != null ? ' – ' : ''}${max ?? '+'}';
       return JobMatch(
+        id: (row['_id'] ?? row['id'] ?? '').toString(),
         title: (row['title'] ?? 'Untitled role').toString(),
         company: (company['name'] ?? 'Company').toString(),
         workMode: (row['workplaceType'] ?? 'Not specified')
             .toString()
             .replaceAll('_', ' '),
         salaryRange: salary,
-        matchPercent: null,
-        tags: (row['requiredSkills'] as List? ?? const [])
-            .map((e) => e.toString())
-            .toList(),
+        matchPercent: (row['matchPercent'] as num?)?.toInt(),
+        tags: [
+          ...(row['matchReasons'] as List? ?? const []).map((e) => e.toString()),
+          ...(row['requiredSkills'] as List? ?? const []).map((e) => e.toString()),
+        ],
       );
     }).toList();
     final firstName = currentExperience?['title']?.toString();
