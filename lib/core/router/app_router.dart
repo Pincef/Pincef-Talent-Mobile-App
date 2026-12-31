@@ -53,6 +53,7 @@ import '../../features/assessment/presentation/candidate_assessments_screen.dart
 import '../../features/assessment/presentation/candidate_assessment_session_screen.dart';
 import '../widgets/app_shell_route.dart';
 import 'return_destination.dart';
+import '../analytics/tracking_service.dart';
 
 const _publicRoutes = {
   '/welcome',
@@ -135,7 +136,7 @@ class GoRouterRefreshStream extends ChangeNotifier {
 final routerProvider = Provider<GoRouter>((ref) {
   final checkoutReturn = paymentCheckoutDestination(Uri.base);
   var handledCheckoutReturn = false;
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: '/login',
     refreshListenable:
         GoRouterRefreshStream(ref.watch(authProvider.notifier).stream),
@@ -313,6 +314,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/admin/users',
             builder: (context, state) => const AdminUsersScreen(),
+          ),
+          GoRoute(
+            path: '/admin/tracking',
+            builder: (context, state) => const AdminTrackingScreen(),
           ),
           GoRoute(
             path: '/admin/ai-usage',
@@ -547,4 +552,22 @@ final routerProvider = Provider<GoRouter>((ref) {
       //   /reports/:jobId      (recruitment report)
     ],
   );
+  var lastTrackedSurface = '';
+  void recordCurrentRoute() {
+    final surface = router.routerDelegate.currentConfiguration.uri.path;
+    if (surface.isEmpty || surface == lastTrackedSurface) return;
+    lastTrackedSurface = surface;
+    ref.read(trackingServiceProvider).track(
+      event: 'screen.view',
+      category: 'navigation',
+      surface: surface,
+    );
+  }
+  router.routerDelegate.addListener(recordCurrentRoute);
+  recordCurrentRoute();
+  ref.onDispose(() {
+    router.routerDelegate.removeListener(recordCurrentRoute);
+    router.dispose();
+  });
+  return router;
 });
