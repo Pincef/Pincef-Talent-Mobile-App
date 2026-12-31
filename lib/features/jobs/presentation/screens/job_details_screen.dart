@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:talentbridge/core/widgets/app_toast.dart';
+import '../../../../core/analytics/tracking_service.dart';
 import '../../../../core/router/return_destination.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -849,6 +850,12 @@ class _CandidateActions extends ConsumerWidget {
                 (profile['bio'] as String?)?.trim().isNotEmpty == true &&
                 hasLocation;
         if (!isComplete) {
+          ref.read(trackingServiceProvider).track(
+            event: 'candidate.profile_prompt_shown',
+            category: 'profile',
+            surface: '/jobs/$jobId',
+            metadata: {'source': 'application_gate', 'jobId': jobId},
+          );
           final shouldComplete = await showDialog<bool>(
             context: context,
             builder: (dialogContext) => AlertDialog(
@@ -869,6 +876,12 @@ class _CandidateActions extends ConsumerWidget {
             ),
           );
           if (shouldComplete == true && context.mounted) {
+            ref.read(trackingServiceProvider).track(
+              event: 'candidate.profile_prompt_clicked',
+              category: 'profile',
+              surface: '/jobs/$jobId',
+              metadata: {'source': 'application_gate', 'jobId': jobId},
+            );
             context.push(Uri(
               path: '/candidate-profile-setup',
               queryParameters: {'returnTo': '/shared/jobs/$jobId'},
