@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../application/candidate_dashboard_provider.dart';
 import '../../../core/widgets/candidate_dashboard_widgets.dart';
 import 'widgets/cv_upload_modal.dart';
+import '../../../core/analytics/tracking_service.dart';
 
 class CandidateDashboardScreen extends ConsumerWidget {
   const CandidateDashboardScreen({super.key});
@@ -11,6 +12,25 @@ class CandidateDashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(dashboardProvider);
+    ref.listen(dashboardProvider, (previous, next) {
+      final wasIncomplete = previous?.summary?.profileSetupIncomplete;
+      final isIncomplete = next.summary?.profileSetupIncomplete;
+      if (wasIncomplete != true && isIncomplete == true) {
+        ref.read(trackingServiceProvider).track(
+          event: 'candidate.profile_prompt_shown',
+          category: 'profile',
+          surface: '/dashboard',
+        );
+      }
+      if (previous?.summary == null && next.summary != null) {
+        ref.read(trackingServiceProvider).track(
+          event: 'candidate.dashboard_jobs_shown',
+          category: 'jobs',
+          surface: '/dashboard',
+          metadata: {'count': next.summary!.jobMatches.length},
+        );
+      }
+    });
 
     return _DashboardBody(
       state: state,
@@ -20,7 +40,7 @@ class CandidateDashboardScreen extends ConsumerWidget {
   }
 }
 
-class _DashboardBody extends StatelessWidget {
+class _DashboardBody extends ConsumerWidget {
   const _DashboardBody(
       {required this.state, required this.onRetry, required this.onUploadCv});
 
@@ -29,7 +49,7 @@ class _DashboardBody extends StatelessWidget {
   final VoidCallback onUploadCv;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (state.isLoading && state.summary == null) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -72,7 +92,14 @@ class _DashboardBody extends StatelessWidget {
               children: [
                 if (summary.profileSetupIncomplete) ...[
                   _IncompleteProfileBanner(
-                    onComplete: () => context.push('/candidate-profile-setup'),
+                    onComplete: () {
+                      ref.read(trackingServiceProvider).track(
+                        event: 'candidate.profile_prompt_clicked',
+                        category: 'profile',
+                        surface: '/dashboard',
+                      );
+                      context.push('/candidate-profile-setup');
+                    },
                   ),
                   const SizedBox(height: 16),
                 ],
@@ -92,7 +119,17 @@ class _DashboardBody extends StatelessWidget {
                     uploads: summary.recentUploads, onAdd: onUploadCv),
                 const SizedBox(height: 16),
                 TopJobMatchesCard(
-                    matches: summary.jobMatches, onDiscoverMore: () {}),
+                    matches: summary.jobMatches,
+                    onDiscoverMore: () => context.go('/jobs'),
+                    onOpenJob: (match) {
+                      ref.read(trackingServiceProvider).track(
+                        event: 'candidate.recommendation_opened',
+                        category: 'jobs',
+                        surface: '/dashboard',
+                        metadata: {'jobId': match.id},
+                      );
+                      context.go('/jobs/${match.id}');
+                    }),
                 const SizedBox(height: 16),
                 WorkspaceTipCard(tip: summary.workspaceTip),
                 const SizedBox(height: 80), // room for FAB
@@ -114,8 +151,14 @@ class _DashboardBody extends StatelessWidget {
                   children: [
                     if (summary.profileSetupIncomplete) ...[
                       _IncompleteProfileBanner(
-                        onComplete: () =>
-                            context.push('/candidate-profile-setup'),
+                        onComplete: () {
+                          ref.read(trackingServiceProvider).track(
+                            event: 'candidate.profile_prompt_clicked',
+                            category: 'profile',
+                            surface: '/dashboard',
+                          );
+                          context.push('/candidate-profile-setup');
+                        },
                       ),
                       const SizedBox(height: 16),
                     ],
@@ -143,7 +186,17 @@ class _DashboardBody extends StatelessWidget {
                         uploads: summary.recentUploads, onAdd: onUploadCv),
                     const SizedBox(height: 20),
                     TopJobMatchesCard(
-                        matches: summary.jobMatches, onDiscoverMore: () {}),
+                        matches: summary.jobMatches,
+                        onDiscoverMore: () => context.go('/jobs'),
+                        onOpenJob: (match) {
+                          ref.read(trackingServiceProvider).track(
+                            event: 'candidate.recommendation_opened',
+                            category: 'jobs',
+                            surface: '/dashboard',
+                            metadata: {'jobId': match.id},
+                          );
+                          context.go('/jobs/${match.id}');
+                        }),
                     const SizedBox(height: 20),
                     WorkspaceTipCard(tip: summary.workspaceTip),
                   ],
