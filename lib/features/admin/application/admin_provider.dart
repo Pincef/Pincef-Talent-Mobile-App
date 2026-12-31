@@ -14,6 +14,11 @@ final adminOverviewProvider = FutureProvider.autoDispose<AdminOverviewMetrics>(
   (ref) => ref.watch(adminRepositoryProvider).getOverview(),
 );
 
+final adminTrackingProvider = FutureProvider.autoDispose
+    .family<AdminTrackingSummary, int>(
+  (ref, days) => ref.watch(adminRepositoryProvider).getTrackingSummary(days: days),
+);
+
 final adminBillingHealthProvider =
     FutureProvider.autoDispose<AdminBillingHealth>(
   (ref) => ref.watch(adminRepositoryProvider).getBillingHealth(),
