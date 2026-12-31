@@ -567,10 +567,11 @@ class _UploadRow extends StatelessWidget {
 
 class TopJobMatchesCard extends StatelessWidget {
   const TopJobMatchesCard(
-      {super.key, required this.matches, required this.onDiscoverMore});
+      {super.key, required this.matches, required this.onDiscoverMore, required this.onOpenJob});
 
   final List<JobMatch> matches;
   final VoidCallback onDiscoverMore;
+  final ValueChanged<JobMatch> onOpenJob;
 
   @override
   Widget build(BuildContext context) {
@@ -588,7 +589,7 @@ class TopJobMatchesCard extends StatelessWidget {
           const SizedBox(height: 12),
           for (var i = 0; i < matches.length; i++) ...[
             if (i > 0) const SizedBox(height: 14),
-            _JobMatchRow(match: matches[i]),
+            _JobMatchRow(match: matches[i], onTap: () => onOpenJob(matches[i])),
           ],
           const SizedBox(height: 16),
           SizedBox(
@@ -614,12 +615,16 @@ class TopJobMatchesCard extends StatelessWidget {
 }
 
 class _JobMatchRow extends StatelessWidget {
-  const _JobMatchRow({required this.match});
+  const _JobMatchRow({required this.match, required this.onTap});
   final JobMatch match;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
           border: Border.all(color: BrandColors.border),
@@ -659,6 +664,7 @@ class _JobMatchRow extends StatelessWidget {
               runSpacing: 6,
               children: match.tags.map(_TagChip.new).toList()),
         ],
+      ),
       ),
     );
   }
