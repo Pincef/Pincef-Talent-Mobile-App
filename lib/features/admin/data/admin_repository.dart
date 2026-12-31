@@ -9,6 +9,8 @@ class AdminUserRecord {
     required this.role,
     required this.status,
     this.company,
+    this.profilePercent,
+    this.missingProfileFields = const [],
   });
 
   final String id;
@@ -17,6 +19,8 @@ class AdminUserRecord {
   final String role;
   final String status;
   final String? company;
+  final int? profilePercent;
+  final List<String> missingProfileFields;
 
   bool get isSuspended =>
       status.toLowerCase() == 'suspended' || status.toLowerCase() == 'inactive';
@@ -28,6 +32,8 @@ class AdminUserRecord {
         role: role,
         status: status ?? this.status,
         company: company,
+      profilePercent: profilePercent,
+      missingProfileFields: missingProfileFields,
       );
 
   factory AdminUserRecord.fromJson(Map<String, dynamic> json) {
@@ -46,6 +52,15 @@ class AdminUserRecord {
               (json['companyId'] is Map ? json['companyId']['name'] : null) ??
               (json['company'] is Map ? json['company']['name'] : null))
           ?.toString(),
+      profilePercent: json['profileCompletion'] is Map
+          ? _number(json['profileCompletion']['percent'])
+          : null,
+      missingProfileFields: json['profileCompletion'] is Map &&
+              json['profileCompletion']['missing'] is List
+          ? (json['profileCompletion']['missing'] as List)
+              .map((value) => value.toString())
+              .toList(growable: false)
+          : const [],
     );
   }
 }
@@ -141,6 +156,31 @@ class AdminOverviewMetrics {
             .map(AdminWeeklyRegistration.fromJson)
             .toList(growable: false),
       );
+}
+
+class AdminTrackingSummary {
+  const AdminTrackingSummary({required this.data});
+  final Map<String, dynamic> data;
+  int get registrations => _number(data['registrations']);
+  int get profilesStarted => _number(data['profilesStarted']);
+  int get profilesComplete => _number(data['profilesComplete']);
+  int get profilesIncomplete => _number(data['profilesIncomplete']);
+  int get profilesNotStarted => _number(data['profilesNotStarted']);
+  int get averageProfileCompletion => _number(data['averageProfileCompletion']);
+  int get trackedEvents => _number(data['trackedEvents']);
+  int get activeUsers => _number(data['activeUsers']);
+  int get registeredInPeriod => _number(data['registeredInPeriod']);
+  int get emailVerifiedInPeriod => _number(data['emailVerifiedInPeriod']);
+  int get loginsInPeriod => _number(data['loginsInPeriod']);
+  int get profilesCompletedInPeriod => _number(data['profilesCompletedInPeriod']);
+  int get jobRecommendationsShown => _number(data['jobRecommendationsShown']);
+  int get jobRecommendationsOpened => _number(data['jobRecommendationsOpened']);
+  int get applicationsSubmitted => _number(data['applicationsSubmitted']);
+  List<Map<String, dynamic>> get byCategory => _adminList(data['byCategory']);
+  List<Map<String, dynamic>> get recent => _adminList(data['recent']);
+  List<Map<String, dynamic>> get byDay => _adminList(data['byDay']);
+  List<Map<String, dynamic>> get incompleteReasons =>
+      _adminList(data['incompleteReasons']);
 }
 
 class AdminWeeklyRegistration {
@@ -357,6 +397,12 @@ class AdminRepository {
     final data = await _request(() => _dio.get('/admin/overview'));
     return AdminOverviewMetrics.fromJson(
         Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<AdminTrackingSummary> getTrackingSummary({int days = 30}) async {
+    final data = await _request(() => _dio.get('/admin/tracking',
+        queryParameters: {'days': days}));
+    return AdminTrackingSummary(data: Map<String, dynamic>.from(data as Map));
   }
 
   Future<AdminBillingHealth> getBillingHealth() async {
