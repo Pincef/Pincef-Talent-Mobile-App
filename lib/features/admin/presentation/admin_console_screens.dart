@@ -48,6 +48,12 @@ class AdminOverviewScreen extends ConsumerWidget {
             description: 'Check plans, account status, and renewal dates.',
             onTap: () => context.go('/admin/subscriptions'),
           ),
+          _AdminActionCard(
+            icon: Icons.query_stats_outlined,
+            title: 'Tracking',
+            description: 'Review profile completion and app activity.',
+            onTap: () => context.go('/admin/tracking'),
+          ),
         ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -485,6 +491,147 @@ class _AdminSectionHeading extends StatelessWidget {
               style: const TextStyle(color: BrandColors.muted, fontSize: 12)),
         ],
       );
+}
+
+class AdminTrackingScreen extends ConsumerStatefulWidget {
+  const AdminTrackingScreen({super.key});
+
+  @override
+  ConsumerState<AdminTrackingScreen> createState() => _AdminTrackingScreenState();
+}
+
+class _AdminTrackingScreenState extends ConsumerState<AdminTrackingScreen> {
+  int _days = 30;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = ref.watch(adminTrackingProvider(_days));
+    return _AdminPage(
+      title: 'Tracking',
+      subtitle: 'Profile progress and recorded activity across the app.',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Align(
+          alignment: Alignment.centerRight,
+          child: DropdownButton<int>(
+            value: _days,
+            onChanged: (value) => setState(() => _days = value ?? 30),
+            items: const [7, 30, 90, 365].map((days) => DropdownMenuItem(
+              value: days, child: Text('Last $days days'),
+            )).toList(),
+          ),
+        ),
+        const SizedBox(height: 12),
+        summary.when(
+          loading: () => const _LoadingState(),
+          error: (error, _) => _ErrorState(
+            message: _friendlyError(error),
+            onRetry: () => ref.invalidate(adminTrackingProvider(_days)),
+          ),
+          data: (data) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            LayoutBuilder(builder: (context, constraints) {
+              final width = constraints.maxWidth >= 720
+                  ? (constraints.maxWidth - 24) / 4
+                  : constraints.maxWidth >= 420
+                      ? (constraints.maxWidth - 12) / 2
+                      : constraints.maxWidth;
+              final metrics = [
+                ('Registrations', '${data.registrations}', Icons.person_add_alt_1_outlined),
+                ('Complete profiles', '${data.profilesComplete}', Icons.verified_outlined),
+                ('Average completion', '${data.averageProfileCompletion}%', Icons.donut_large_outlined),
+                ('Tracked events', '${data.trackedEvents}', Icons.insights_outlined),
+              ];
+              return Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final metric in metrics)
+                  SizedBox(width: width, child: _AdminMetricCard(
+                    label: metric.$1,
+                    value: metric.$2,
+                    detail: metric.$1 == 'Complete profiles'
+                        ? '${data.profilesIncomplete} incomplete · ${data.profilesNotStarted} not started'
+                        : metric.$1 == 'Tracked events'
+                            ? '${data.activeUsers} active users in period'
+                            : 'Across candidate accounts',
+                    icon: metric.$3,
+                    accent: BrandColors.navy,
+                    width: width,
+                  )),
+              ]);
+            }),
+            const SizedBox(height: 24),
+            const _AdminSectionHeading(
+              title: 'Conversion activity',
+              subtitle: 'Recorded during the selected date range.',
+            ),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              Chip(label: Text('Signups · ${data.registeredInPeriod}')),
+              Chip(label: Text('Email verified · ${data.emailVerifiedInPeriod}')),
+              Chip(label: Text('Logins · ${data.loginsInPeriod}')),
+              Chip(label: Text('Profiles completed · ${data.profilesCompletedInPeriod}')),
+              Chip(label: Text('Job suggestions shown · ${data.jobRecommendationsShown}')),
+              Chip(label: Text('Job suggestions opened · ${data.jobRecommendationsOpened}')),
+              Chip(label: Text('Applications submitted · ${data.applicationsSubmitted}')),
+            ]),
+            const SizedBox(height: 24),
+            const _AdminSectionHeading(
+              title: 'Profile completion gaps',
+              subtitle: 'Candidates missing each required profile item.',
+            ),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final row in data.incompleteReasons)
+                Chip(label: Text('${row['field']} · ${row['count']}')),
+            ]),
+            const SizedBox(height: 24),
+            const _AdminSectionHeading(
+              title: 'Activity by area',
+              subtitle: 'Successful changes and screen visits recorded from app sessions.',
+            ),
+            const SizedBox(height: 10),
+            if (data.byCategory.isEmpty)
+              const Text('No activity recorded in this period.', style: TextStyle(color: BrandColors.muted))
+            else
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final row in data.byCategory)
+                  Chip(label: Text('${row['category']} · ${row['count']}')),
+              ]),
+            const SizedBox(height: 24),
+            const _AdminSectionHeading(
+              title: 'Recent activity',
+              subtitle: 'Latest recorded actions. Event details exclude passwords and profile content.',
+            ),
+            const SizedBox(height: 10),
+            if (data.recent.isEmpty)
+              const _EmptyState(title: 'No recent activity', message: 'Activity will appear as people use the app.')
+            else
+              for (final event in data.recent)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 7),
+                  child: ListTile(
+                    leading: Icon(event['category'] == 'navigation'
+                        ? Icons.open_in_new : Icons.bolt_outlined),
+                    title: Text(event['event']?.toString() ?? 'Activity'),
+                    subtitle: Text([
+                      event['actor'] is Map
+                          ? (event['actor']['name']?.toString().isNotEmpty == true
+                              ? event['actor']['name'].toString()
+                              : event['actor']['email'].toString())
+                          : 'Account unavailable',
+                      event['surface']?.toString() ?? '',
+                      event['role']?.toString() ?? '',
+                    ].where((value) => value.isNotEmpty).join(' · ')),
+                    trailing: Text(_trackingTime(event['createdAt'])),
+                  ),
+                ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+String _trackingTime(dynamic value) {
+  final date = DateTime.tryParse(value?.toString() ?? '');
+  return date == null ? '' : DateFormat.Md().add_jm().format(date.toLocal());
 }
 
 class AdminAiUsageScreen extends ConsumerStatefulWidget {
@@ -2191,7 +2338,15 @@ class _UserCard extends StatelessWidget {
           ],
         ),
         footer: Row(children: [
-          if (user.company?.isNotEmpty == true)
+          if (user.role.toLowerCase() == 'candidate' && user.profilePercent != null)
+            Expanded(
+              child: Text(
+                'Profile ${user.profilePercent}%'
+                '${user.missingProfileFields.isEmpty ? ' · Complete' : ' · Missing ${user.missingProfileFields.join(', ')}'}',
+                style: const TextStyle(fontSize: 12, color: BrandColors.muted),
+              ),
+            )
+          else if (user.company?.isNotEmpty == true)
             Expanded(
               child: Text('Company: ${user.company}',
                   style:
