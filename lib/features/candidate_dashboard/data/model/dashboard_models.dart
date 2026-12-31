@@ -33,6 +33,7 @@ class RecentUpload {
 }
 
 class JobMatch {
+  final String id;
   final String title;
   final String company;
   final String workMode; // e.g. "Remote", "Hybrid"
@@ -41,6 +42,7 @@ class JobMatch {
   final List<String> tags;
 
   const JobMatch({
+    required this.id,
     required this.title,
     required this.company,
     required this.workMode,
