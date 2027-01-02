@@ -62,3 +62,23 @@ Uri sharedJobUrl(Uri currentUri, String jobId) {
     pathSegments: ['shared', 'jobs', jobId],
   );
 }
+
+Uri externalJobsDirectoryUrl(Uri currentUri) =>
+    _externalJobsOrigin(currentUri).replace(path: '/external-jobs', query: null, fragment: null);
+
+Uri externalJobUrl(Uri currentUri, String jobId) =>
+    _externalJobsOrigin(currentUri).replace(
+      pathSegments: ['external-jobs', jobId],
+      query: null,
+      fragment: null,
+    );
+
+Uri _externalJobsOrigin(Uri currentUri) {
+  const configuredOrigin = String.fromEnvironment(
+    'EXTERNAL_JOBS_BASE_URL',
+    defaultValue: 'https://web.pinceftalentbridge.com',
+  );
+  return currentUri.scheme == 'http' || currentUri.scheme == 'https'
+      ? currentUri
+      : Uri.parse(configuredOrigin);
+}
