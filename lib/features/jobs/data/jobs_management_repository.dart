@@ -145,7 +145,10 @@ class JobManagementRepository {
   }) async {
     final result = await _request(
       () => _dio.get('/jobs',
-          queryParameters: filters.toQuery(page: page, limit: limit)),
+          queryParameters: {
+            ...filters.toQuery(page: page, limit: limit),
+            'listingType': 'internal',
+          }),
       (data) => JobBrowseResult.fromApiJson(data as Map<String, dynamic>),
     );
     final savedIds = await listSavedJobIds();
