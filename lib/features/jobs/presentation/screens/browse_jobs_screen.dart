@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:talentbridge/core/widgets/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/brand_color.dart';
+import '../../../../core/router/return_destination.dart';
 import '../../application/job_management_provider.dart';
 import '../../data/models/job_management_model.dart';
 
@@ -30,8 +33,32 @@ class _BrowseJobsScreenState extends ConsumerState<BrowseJobsScreen> {
       onToggleSaved: _toggleSaved,
       onLoadMore: notifier.loadMore,
       onRetry: notifier.refresh,
-      onApply: (jobId) => context.push('/jobs/$jobId'),
+      onApply: _openJob,
+      onOpenExternalJobs: _openExternalJobs,
     );
+  }
+
+  void _openJob(String jobId) {
+    final isExternal = ref.read(browseJobsProvider).jobs.any(
+        (candidate) => candidate.id == jobId && candidate.isExternal);
+    if (isExternal) {
+      unawaited(launchUrl(
+        externalJobUrl(Uri.base, jobId),
+        mode: LaunchMode.platformDefault,
+      ));
+      return;
+    }
+    context.push('/jobs/$jobId');
+  }
+
+  Future<void> _openExternalJobs() async {
+    final opened = await launchUrl(
+      externalJobsDirectoryUrl(Uri.base),
+      mode: LaunchMode.platformDefault,
+    );
+    if (!opened && mounted) {
+      AppToast.error(context, 'Could not open external job listings.');
+    }
   }
 
   Future<void> _toggleSaved(String jobId) async {
@@ -62,6 +89,7 @@ class _Body extends StatelessWidget {
     required this.onLoadMore,
     required this.onRetry,
     required this.onApply,
+    required this.onOpenExternalJobs,
   });
 
   final BrowseJobsState state;
@@ -71,6 +99,7 @@ class _Body extends StatelessWidget {
   final VoidCallback onLoadMore;
   final VoidCallback onRetry;
   final ValueChanged<String> onApply;
+  final VoidCallback onOpenExternalJobs;
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +147,12 @@ class _Body extends StatelessWidget {
               showSavedOnly: state.showSavedOnly,
               onChanged: onFilterChanged,
               onSavedOnlyChanged: onSavedOnlyChanged,
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: onOpenExternalJobs,
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: const Text('Browse external job listings'),
             ),
             const SizedBox(height: 16),
             if (state.jobs.isEmpty)
